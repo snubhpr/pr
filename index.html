@@ -9,7 +9,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:title" content="2025 분당서울대병원 기자간담회 초대" />
   <meta property="og:description" content="2025.11.27(목) 18:30 | 한국프레스센터 20층 프레스클럽" />
-  <meta property="og:image" content="http://www.snubh.org/upload/ce3/namoimage/images/000109/250911_기자간담회-초대장.png" />
+  <meta property="og:image" content="http://www.snubh.org/upload/ce3/namoimage/images/000109/250912_기자간담회_헤더.png" />
   <meta property="og:url" content="https://example.com/press-invite" />
   <style>
     :root{
@@ -18,7 +18,6 @@
       --ink:#0f172a;
       --bg:#f6f8fb;
       --card:#ffffff;
-      --radius:18px;
       --shadow:0 10px 30px rgba(10, 33, 77, .10);
     }
     *{box-sizing:border-box}
@@ -27,52 +26,43 @@
     .hero{text-align:center;margin:20px 0}
     .hero img{max-width:100%;height:auto;display:block;margin:0 auto}
     .info-box{background:#fff;border-radius:12px;box-shadow:var(--shadow);padding:16px;margin:16px 0;text-align:center;font-weight:600}
-    .info-box span{display:block;margin:4px 0}
-    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin:16px 0}
-    .copy{white-space:pre-line;color:#2c3340;font-family:Pretendard, sans-serif}
+    .info-box span{display:block;margin:4px 0;color:#000}
+    .info-box .label{color:var(--brand);font-weight:700}
+    .copy{white-space:pre-line;color:#2c3340;font-family:Pretendard, sans-serif;text-align:center}
     .btn{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 18px;border-radius:12px;font-weight:700;text-decoration:none}
     .btn.full{width:100%;margin-top:10px}
     .btn.map{background:#e7efff;color:#1b49d6;border:1px solid #cfe0ff}
     .btn.rsvp{background:var(--accent);color:#fff;border:0;box-shadow:0 6px 16px rgba(89,126,227,.35)}
-    footer{color:#5b6472;font-size:12px;margin:18px 4px;text-align:center}
   </style>
 </head>
 <body>
   <div class="wrap">
     <!-- 상단 이미지 제목 -->
     <section class="hero">
-      <img src="http://www.snubh.org/upload/ce3/namoimage/images/000109/250911_기자간담회-초대장.png" alt="2025 분당서울대병원 기자간담회 초대합니다" />
+      <img src="http://www.snubh.org/upload/ce3/namoimage/images/000109/250912_기자간담회_헤더.png" alt="2025 분당서울대병원 기자간담회 초대합니다" />
     </section>
 
-    <!-- 일시/장소 라인 박스 -->
+    <!-- 일시/장소 라인 (흰색 박스) -->
     <div class="info-box">
-      <span>∎ 일시 : 2025.11.27.(목) 저녁 6시 30분</span>
-      <span>∎ 장소 : 한국프레스센터 20층 프레스클럽 (서울시 중구 세종대로 124)</span>
+      <span><span class="label">일시</span> <span style="color:#000">2025.11.27.(목) 저녁 6시 30분</span></span>
+      <span><span class="label">장소</span> <span style="color:#000">한국프레스센터 20층 프레스클럽 (서울시 중구 세종대로 124)</span></span>
     </div>
 
-    <!-- 본문 카피 -->
-    <section class="card">
-      <p class="copy">
-2025년 한 해 동안도 기자님들의 깊은 관심과 따뜻한 격려 속에서
+    <!-- 본문 카피 (박스 제거) -->
+    <p class="copy">2025년 한 해 동안도 기자님들의 깊은 관심과 따뜻한 격려 속에서
 분당서울대병원은 또 한 번의 성장과 도약을 이룰 수 있었습니다.
 
-언제나 분당서울대병원을 응원해 주시는 기자님들께 감사의 인사를 전하고자 
-분당서울대병원 기자간담회를 개최하고자 하오니, 
+언제나 분당서울대병원을 응원해 주시는 기자님들께 감사의 인사를 전하고자
+분당서울대병원 기자간담회를 개최하고자 하오니,
 바쁘시더라도 소중한 시간 내어 참석해 주시면 진심으로 감사하겠습니다.
 
-감사합니다.
-      </p>
-    </section>
+감사합니다.</p>
 
-    <!-- 버튼 -->
-    <section class="card" style="text-align:center">
+    <!-- 버튼 (박스 제거) -->
+    <div style="text-align:center;margin:20px 0">
       <a class="btn map full" id="btn-naver" target="_blank" rel="noopener">네이버지도 열기</a>
       <a class="btn rsvp full" id="btn-rsvp" href="#">참석 등록</a>
-    </section>
-
-    <footer>
-      본 초대장은 모바일 열람에 최적화되어 있습니다. 문자메시지에는 이 페이지 링크를 첨부해 발송하세요.
-    </footer>
+    </div>
   </div>
 
   <script>
@@ -80,9 +70,8 @@
     const naverUrl = `https://map.naver.com/p/search/${encodeURIComponent('한국프레스센터')}`;
     document.getElementById('btn-naver').href = naverUrl;
 
-    // 참석 등록: 구글폼으로 연결 (별도 폼 생성 필요)
-    // 아래 URL을 실제 Google Form으로 교체하세요.
-    document.getElementById('btn-rsvp').href = 'https://docs.google.com/forms/d/e/폼ID/viewform';
+    // 참석 등록: 구글폼으로 연결
+    document.getElementById('btn-rsvp').href = 'https://docs.google.com/forms/d/e/1FAIpQLSe3ECiabSLVheD4SCmb_ULSW59ZmPJmL7jdkLaTGpJenz992Q/viewform?usp=sharing&ouid=101750001614057776283';
   </script>
 </body>
 </html>
