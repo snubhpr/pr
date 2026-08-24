@@ -1,0 +1,3419 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>KEYWORD AI MAP</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#050914" />
+  <link rel="preconnect" href="https://d3js.org" crossorigin />
+
+  <style>
+    /* =========================================================
+       KEYWORD AI MAP - UI / 성능 최적화 버전
+       - 시각 효과는 유지하되, 매 프레임 재래스터화되는 구현을
+         GPU 합성(transform/opacity) + 캔버스 스프라이트로 대체
+       - data-perf 속성(low/mid/high)으로 무거운 효과를 단계 조절
+       ========================================================= */
+
+    :root {
+      --bg:        #050914;
+      --bg-deep:   #020617;
+      --panel:     rgba(15, 23, 42, 0.82);
+      --panel-solid:#0d1526;
+      --line:      rgba(148, 163, 184, 0.16);
+      --line-strong:rgba(148, 163, 184, 0.30);
+      --txt:       #e5e7eb;
+      --muted:     #94a3b8;
+      --dim:       #64748b;
+      --brand:     #60a5fa;
+      --brand-2:   #818cf8;
+      --ok:        #22c55e;
+      --warn:      #facc15;
+
+      --r-sm: 10px;
+      --r-md: 14px;
+      --r-lg: 20px;
+      --r-pill: 999px;
+
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+
+      --shadow-panel: 0 10px 30px rgba(2, 6, 23, 0.55);
+      --shadow-pop:   0 24px 70px rgba(2, 6, 23, 0.75);
+
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+                   "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      overflow-x: hidden;
+      overflow-y: hidden;
+      -webkit-text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, input, textarea { font: inherit; color: inherit; }
+
+    :focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    /* 스크롤바 (데스크톱) */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148,163,184,0.22);
+      border-radius: var(--r-pill);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.38); background-clip: content-box; }
+
+    /* =========================================================
+       배경: 캔버스 별 1장 + 오로라 블롭 3개
+       기존: 캔버스 2장 + blur(60px) conic-gradient + mix-blend-mode
+       변경: 별은 스프라이트 drawImage 1장으로 통합,
+             오로라는 미리 부드러운 radial-gradient 로 만들어
+             filter/blend 없이 transform 회전만 (GPU 합성)
+       ========================================================= */
+    #galaxy-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 0%, #111827 0%, #020617 45%, #020617 100%);
+      transform-origin: center center;
+      transform: scale(0.72);
+      opacity: 0;
+      animation: galaxyBigBang 2.2s var(--ease) 1.55s forwards;
+      contain: strict;
+    }
+
+    #space {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    .bg-orbit {
+      position: absolute;
+      width: 46vmax;
+      height: 46vmax;
+      border-radius: 50%;
+      opacity: 0.5;
+      pointer-events: none;
+      /* 3색 오프셋 radial-gradient = 이미 부드러움 → blur 필터 불필요.
+         비대칭이라 회전이 눈에 보이고, conic + blur 와 거의 같은 인상. */
+      background:
+        radial-gradient(closest-side at 34% 30%, rgba(96,165,250,0.62), rgba(96,165,250,0) 72%),
+        radial-gradient(closest-side at 70% 40%, rgba(244,114,182,0.46), rgba(244,114,182,0) 72%),
+        radial-gradient(closest-side at 48% 74%, rgba(45,212,191,0.50), rgba(45,212,191,0) 72%);
+      will-change: transform;
+      animation: orbit 52s linear infinite;
+    }
+
+    .bg-orbit.orbit-1 { top: -18vmax; left: -12vmax; animation-duration: 52s; }
+    .bg-orbit.orbit-2 { bottom: -20vmax; right: -16vmax; animation-duration: 64s; }
+    .bg-orbit.orbit-3 {
+      top: 32%; left: 52%;
+      width: 36vmax; height: 36vmax;
+      opacity: 0.36;
+      animation-duration: 58s;
+      animation-direction: reverse;
+    }
+
+    /* 화면 가장자리를 눌러주는 비네트 (정적 = 비용 0) */
+    .bg-veil {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 45%, rgba(2,6,23,0) 40%, rgba(2,6,23,0.55) 100%);
+    }
+
+    @keyframes orbit {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    @keyframes galaxyBigBang {
+      0%   { transform: scale(0.62); opacity: 0; }
+      45%  { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1);    opacity: 1; }
+    }
+
+    /* 배경 정지 상태(팝업 열림/탭 비활성)에서는 애니메이션도 정지 */
+    body.bg-paused .bg-orbit { animation-play-state: paused; }
+
+    /* =========================================================
+       인트로
+       ========================================================= */
+    #intro-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(226,240,255,0.95), rgba(15,23,42,0) 62%);
+      opacity: 0;
+      animation: introFlash 3.2s ease-out forwards;
+    }
+
+    @keyframes introFlash {
+      0%, 62% { opacity: 0; }
+      68%     { opacity: 1; }
+      100%    { opacity: 0; }
+    }
+
+    #intro-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 900;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 40%, rgba(15,23,42,0.98), rgba(2,6,23,0.99));
+      animation: introOverlayCinematic 3.2s ease-in-out forwards;
+    }
+
+    .intro-inner {
+      position: relative;
+      text-align: center;
+      padding: 30px 42px;
+      border-radius: var(--r-pill);
+      background: radial-gradient(circle at 50% 0%, rgba(55,65,81,0.92), rgba(17,24,39,0.98));
+      box-shadow: 0 0 80px rgba(59,130,246,0.42), 0 0 160px rgba(56,189,248,0.28);
+      border: 1px solid rgba(148,163,184,0.55);
+      will-change: transform, opacity;
+      animation: introInnerCinematic 3.2s ease-in-out forwards;
+    }
+
+    .intro-inner::after {
+      content: "";
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 10px; height: 10px;
+      margin: -5px 0 0 -5px;
+      border-radius: var(--r-pill);
+      background: radial-gradient(circle, #fef9c3, #f97316 45%, rgba(248,250,252,0) 70%);
+      box-shadow: 0 0 26px rgba(250,204,21,0.85), 0 0 70px rgba(96,165,250,0.75);
+      opacity: 0;
+      animation: introStarCore 3.2s ease-in-out forwards;
+      pointer-events: none;
+    }
+
+    .intro-logo {
+      font-size: clamp(20px, 5.2vw, 28px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      background: linear-gradient(120deg, #60a5fa, #c4b5fd, #22c55e);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .intro-sub {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    @keyframes introOverlayCinematic {
+      0%, 70% { opacity: 1; }
+      100%    { opacity: 0; visibility: hidden; }
+    }
+
+    @keyframes introInnerCinematic {
+      0%   { opacity: 0; transform: translateY(24px) scale(0.9); }
+      15%  { opacity: 1; transform: translateY(0)    scale(1); }
+      40%  { opacity: 1; transform: translateY(0)    scale(1.05); }
+      60%  { opacity: 0.9; transform: translateY(-6px) scale(0.6); }
+      80%  { opacity: 0.4; transform: translateY(-6px) scale(0.15); }
+      100% { opacity: 0; transform: translateY(-6px) scale(0.02); }
+    }
+
+    @keyframes introStarCore {
+      0%, 50% { opacity: 0; transform: scale(0.4); }
+      70%     { opacity: 1; transform: scale(1); }
+      100%    { opacity: 0; transform: scale(2.2); }
+    }
+
+    /* =========================================================
+       상단 바
+       ========================================================= */
+    #topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: calc(var(--sat) + 10px) 16px 10px;
+      pointer-events: none;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      pointer-events: auto;
+      opacity: 0;
+      animation: fadeSlide 0.7s var(--ease) 2.35s forwards;
+    }
+
+    .brand-dot {
+      width: 9px; height: 9px;
+      border-radius: var(--r-pill);
+      background: radial-gradient(circle, #bfdbfe, #3b82f6 60%, rgba(59,130,246,0) 100%);
+      box-shadow: 0 0 12px rgba(96,165,250,0.9);
+      flex: none;
+    }
+
+    .brand-name {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #dbeafe;
+    }
+
+    #manual-link {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--r-pill);
+      border: 1px solid transparent;
+      color: var(--txt);
+      text-decoration: none;
+      opacity: 0;
+      animation: fadeSlide 0.7s var(--ease) 2.45s forwards;
+      transition: border-color .2s ease, background-color .2s ease;
+    }
+
+    #manual-link:hover { border-color: var(--line-strong); background: rgba(15,23,42,0.6); }
+
+    .manual-text {
+      position: relative;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .manual-text::after {
+      content: "";
+      position: absolute;
+      left: 0; bottom: -3px;
+      width: 0; height: 2px;
+      background: var(--brand);
+      transition: width .22s ease;
+    }
+
+    #manual-link:hover .manual-text { color: #bfdbfe; }
+    #manual-link:hover .manual-text::after { width: 100%; }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================
+       검색 / 컨트롤 패널
+       ========================================================= */
+    #control-panel {
+      position: fixed;
+      top: calc(var(--sat) + 52px);
+      left: 50%;
+      z-index: 20;
+      width: min(620px, calc(100vw - 28px));
+      transform: translateX(-50%);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-panel);
+      padding: 16px 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      opacity: 0;
+      animation: controlEnter 0.8s var(--ease) 2.25s forwards;
+    }
+
+    @supports (backdrop-filter: blur(8px)) {
+      html[data-perf="high"] #control-panel,
+      html[data-perf="mid"] #control-panel { backdrop-filter: blur(10px); }
+    }
+
+    @keyframes controlEnter {
+      from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+      to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+
+    .input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    #query-input {
+      flex: 1;
+      min-width: 0;
+      height: 48px;
+      padding: 0 16px;
+      border-radius: var(--r-md);
+      border: 1px solid rgba(75,85,99,0.9);
+      background: rgba(2,6,23,0.85);
+      color: var(--txt);
+      font-size: 16px; /* iOS 자동 확대 방지 */
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+
+    #query-input::placeholder { color: var(--dim); }
+
+    #query-input:focus {
+      outline: none;
+      border-color: var(--brand-2);
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.25);
+    }
+
+    #search-btn {
+      flex: none;
+      height: 48px;
+      padding: 0 22px;
+      border: none;
+      border-radius: var(--r-md);
+      cursor: pointer;
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      white-space: nowrap;
+      transition: transform .14s ease, box-shadow .14s ease, filter .14s ease;
+    }
+
+    #search-btn:hover { filter: brightness(1.08); box-shadow: 0 8px 22px rgba(79,70,229,0.42); }
+    #search-btn:active { transform: translateY(1px); }
+    #search-btn:disabled { opacity: .55; cursor: default; filter: none; box-shadow: none; }
+
+    #depth-control {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    #depth-control label {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    #depth-slider {
+      flex: 1;
+      min-width: 0;
+      height: 22px;
+      margin: 0;
+      background: transparent;
+      -webkit-appearance: none;
+      appearance: none;
+      cursor: pointer;
+    }
+    #depth-slider:disabled { cursor: default; opacity: .5; }
+
+    #depth-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: var(--r-pill);
+      background: linear-gradient(90deg, rgba(96,165,250,0.75), rgba(129,140,248,0.75));
+    }
+    #depth-slider::-moz-range-track {
+      height: 6px;
+      border-radius: var(--r-pill);
+      background: linear-gradient(90deg, rgba(96,165,250,0.75), rgba(129,140,248,0.75));
+    }
+    #depth-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px; height: 20px;
+      margin-top: -7px;
+      border-radius: var(--r-pill);
+      background: #e5e7eb;
+      border: 3px solid #4f46e5;
+      box-shadow: 0 2px 8px rgba(2,6,23,0.6);
+    }
+    #depth-slider::-moz-range-thumb {
+      width: 20px; height: 20px;
+      border-radius: var(--r-pill);
+      background: #e5e7eb;
+      border: 3px solid #4f46e5;
+      box-shadow: 0 2px 8px rgba(2,6,23,0.6);
+    }
+
+    #depth-label {
+      flex: none;
+      min-width: 54px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: var(--r-pill);
+      background: rgba(2,6,23,0.7);
+      border: 1px solid var(--line);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #info {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      letter-spacing: 0.01em;
+    }
+
+    /* =========================================================
+       그래프
+       ========================================================= */
+    #stage {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100svh;
+    }
+
+    svg#chart {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      touch-action: pan-y;
+    }
+
+    .radar-ring {
+      fill: none;
+      stroke: rgba(71,85,105,0.55);
+      stroke-width: 1.2px;
+      stroke-dasharray: 4 10;
+      animation: ringPulse 12s ease-in-out infinite;
+    }
+
+    .radar-ring[data-depth="1"] { stroke: rgba(59,130,246,0.75); }
+
+    @keyframes ringPulse {
+      0%, 100% { opacity: 0.2; }
+      50%      { opacity: 0.65; }
+    }
+
+    .link {
+      stroke: url(#link-gradient);
+      stroke-opacity: 0.85;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-dasharray: 28 10;
+    }
+
+    /* 링크 흐름 애니메이션은 dashoffset 변경 = SVG 리페인트라 비용이 큼.
+       링크 수와 성능 등급이 허용될 때만 켠다 (data-flow="on"). */
+    #chart[data-flow="on"] .link {
+      animation: linkFlow 5.5s linear infinite;
+    }
+
+    @keyframes linkFlow {
+      from { stroke-dashoffset: 0; }
+      to   { stroke-dashoffset: -220; }
+    }
+
+    .node { touch-action: none; cursor: grab; }
+    .node:active { cursor: grabbing; }
+
+    .node circle.core {
+      stroke: rgba(15,23,42,0.95);
+      stroke-width: 2px;
+    }
+
+    /* 기존 feGaussianBlur 글로우 대신, 미리 정의된 radial-gradient 원 하나.
+       모양은 같고 필터 그래프 비용은 사라진다. */
+    .node circle.halo { pointer-events: none; }
+
+    .node text {
+      font-size: 15px;
+      font-weight: 600;
+      fill: #e8eefb;
+      pointer-events: none;
+      /* text-shadow 블러 대신 외곽선 = 더 선명하고 훨씬 저렴 */
+      paint-order: stroke fill;
+      stroke: rgba(2,6,23,0.88);
+      stroke-width: 3.5px;
+      stroke-linejoin: round;
+    }
+
+    .node.root circle.core {
+      stroke: #fbbf24;
+      stroke-width: 3px;
+    }
+
+    .node.root circle.halo {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rootPulse 2.8s ease-in-out infinite;
+    }
+
+    @keyframes rootPulse {
+      0%, 100% { transform: scale(1); opacity: .85; }
+      50%      { transform: scale(1.1); opacity: 1; }
+    }
+
+    /* 그래프 위 힌트 */
+    #stage-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 2;
+      font-size: 12px;
+      color: var(--dim);
+      background: rgba(2,6,23,0.55);
+      border: 1px solid var(--line);
+      border-radius: var(--r-pill);
+      padding: 5px 12px;
+      pointer-events: none;
+      white-space: nowrap;
+      opacity: 0;
+      animation: fadeSlide .8s var(--ease) 3s forwards;
+    }
+    body.has-result #stage-hint { display: none; }
+
+    /* =========================================================
+       로딩
+       ========================================================= */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 9, 20, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100000;
+    }
+
+    #loading-overlay.hidden { display: none; }
+
+    .loader { text-align: center; width: min(340px, 78vw); }
+
+    .loader-bar {
+      width: 100%;
+      height: 10px;
+      background: #111a2e;
+      border-radius: var(--r-pill);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .loader-bar-inner {
+      width: 40%;
+      height: 100%;
+      background: linear-gradient(90deg, #4f46e5, #a855f7, #22c55e);
+      border-radius: var(--r-pill);
+      will-change: transform;
+      animation: loading-move 1.1s infinite ease-in-out;
+    }
+
+    .loader-text {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--txt);
+    }
+
+    @keyframes loading-move {
+      0%   { transform: translateX(-100%); }
+      50%  { transform: translateX(50%); }
+      100% { transform: translateX(200%); }
+    }
+
+    /* =========================================================
+       하단 요약 패널
+       ========================================================= */
+    #summary-panel {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 8;
+      background: var(--panel);
+      border-top: 1px solid var(--line);
+      padding: 10px 16px calc(12px + var(--sab));
+      box-shadow: 0 -8px 26px rgba(2, 6, 23, 0.5);
+      opacity: 0;
+      animation: bottomEnter 0.85s var(--ease) 2.6s forwards;
+    }
+
+    @supports (backdrop-filter: blur(8px)) {
+      html[data-perf="high"] #summary-panel { backdrop-filter: blur(10px); }
+    }
+
+    @keyframes bottomEnter {
+      from { opacity: 0; transform: translateY(22px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 리페인트가 싼 방식으로 바꾼 강조 플래시 (기존 box-shadow 키프레임 → 테두리 opacity) */
+    #summary-panel::before {
+      content: "";
+      position: absolute;
+      inset: -1px 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, #60a5fa, #22c55e, #a855f7);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #summary-panel.flash-highlight::before {
+      animation: panelFlash 0.85s ease-in-out 3;
+    }
+
+    @keyframes panelFlash {
+      0%, 100% { opacity: 0; }
+      50%      { opacity: 1; }
+    }
+
+    #summary-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .summary-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    #summary-toggle {
+      flex: none;
+      width: 28px; height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line);
+      background: rgba(2,6,23,0.6);
+      color: var(--muted);
+      cursor: pointer;
+      transition: transform .2s ease, color .2s ease;
+    }
+    #summary-toggle:hover { color: var(--txt); }
+    body.summary-collapsed #summary-toggle { transform: rotate(180deg); }
+
+    #summary-title {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #generate-guide-btn {
+      flex: none;
+      padding: 9px 15px;
+      font-size: 13px;
+      border-radius: var(--r-sm);
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #04220f;
+      font-weight: 800;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: transform .14s ease, box-shadow .14s ease, filter .14s ease;
+    }
+    #generate-guide-btn:hover { filter: brightness(1.06); }
+    #generate-guide-btn:disabled { opacity: .6; cursor: default; }
+    #generate-guide-btn .btn-icon { font-size: 15px; line-height: 1; }
+
+    /* 위치는 그대로 두고 발광만 (버튼이 흔들리면 클릭이 어려움) */
+    @keyframes guideBlink {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0);    filter: brightness(1); }
+      50%      { box-shadow: 0 0 0 4px rgba(34,197,94,0.3); filter: brightness(1.12); }
+    }
+    #generate-guide-btn.blink-attention { animation: guideBlink 1.1s ease-in-out infinite; }
+    #generate-guide-btn.blink-attention:hover,
+    #generate-guide-btn.blink-attention:active { animation: none; }
+
+    #summary-table-wrapper {
+      max-height: 30vh;
+      overflow: auto;
+      border-radius: var(--r-md);
+      border: 1px solid var(--line);
+      background: #020617;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      transition: max-height .25s var(--ease), opacity .2s ease;
+    }
+
+    body.summary-collapsed #summary-table-wrapper {
+      max-height: 0;
+      opacity: 0;
+      border-width: 0;
+      overflow: hidden;
+    }
+
+    #summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    #summary-table th,
+    #summary-table td {
+      border: 1px solid rgba(51,65,85,0.75);
+      padding: 7px 9px;
+      text-align: left;
+      font-size: 13.5px;
+      word-break: break-all;
+      /* 셀 병합(rowSpan)이 크게 잡히므로 위 정렬이어야 라벨이 보인다 */
+      vertical-align: top;
+    }
+
+    #summary-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 2px rgba(2,6,23,0.7);
+    }
+
+    #summary-table tbody { background: #020617; }
+    #summary-table tbody tr:nth-child(odd) { background: #070d1c; }
+    #summary-table tbody tr:hover td { background: #1e293b; }
+
+    /* =========================================================
+       AI 가이드 팝업
+       ========================================================= */
+    #recommend-popup {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: rgba(3, 7, 18, 0.86);
+      padding: 16px;
+    }
+
+    @supports (backdrop-filter: blur(6px)) {
+      html[data-perf="high"] #recommend-popup { backdrop-filter: blur(10px); }
+      html[data-perf="mid"]  #recommend-popup { backdrop-filter: blur(5px); }
+    }
+
+    #recommend-popup.hidden { display: none; }
+
+    #popup-content {
+      position: relative;
+      width: min(1120px, 100%);
+      height: min(92svh, 1040px);
+      background:
+        radial-gradient(circle at 0% 0%, rgba(30,64,175,0.55), rgba(13,21,38,0.98) 55%),
+        radial-gradient(circle at 100% 100%, rgba(17,94,89,0.38), rgba(13,21,38,0.98) 55%);
+      border-radius: var(--r-lg);
+      padding: 16px 18px;
+      border: 1px solid rgba(148,163,184,0.34);
+      box-shadow: var(--shadow-pop), 0 0 90px rgba(37,99,235,0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+    }
+
+    #popup-header-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-right: 34px;
+      margin-bottom: 8px;
+    }
+
+    .popup-header-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: #dbeafe;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 모바일 탭 */
+    #popup-tabs {
+      display: none;
+      gap: 4px;
+      padding: 4px;
+      margin-bottom: 10px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line);
+      background: rgba(2,6,23,0.7);
+    }
+
+    .popup-tab {
+      flex: 1;
+      padding: 9px 10px;
+      border: none;
+      border-radius: var(--r-pill);
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color .18s ease, color .18s ease;
+    }
+    .popup-tab.is-active {
+      background: linear-gradient(135deg, rgba(79,70,229,0.9), rgba(99,102,241,0.9));
+      color: #fff;
+    }
+
+    #popup-layout {
+      flex: 1;
+      display: flex;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    #popup-tree-panel {
+      flex: 0 0 38%;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+      padding-right: 14px;
+      min-height: 0;
+    }
+
+    #popup-guide-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    #popup-tree {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2px 6px 2px 2px;
+      min-height: 0;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      /* 자식 수가 많을 때 스크롤 리페인트 범위를 제한 */
+      contain: content;
+    }
+
+    .popup-tree-hint {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--dim);
+      text-align: center;
+    }
+
+    #selected-keywords-panel {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: var(--r-md);
+      background: rgba(2,6,23,0.8);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      flex-direction: column;
+      gap: 7px;
+      display: none;
+    }
+
+    #selected-keywords-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    #selected-keywords-list {
+      font-size: 12.5px;
+      color: #d1d5db;
+      line-height: 1.5;
+      max-height: 74px;
+      overflow-y: auto;
+      word-break: break-all;
+    }
+
+    #selected-keywords-list.empty { color: var(--dim); font-style: italic; }
+
+    #regen-guide-btn {
+      width: 100%;
+      padding: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: var(--r-pill);
+      background: #0f766e;
+      border: 1px solid rgba(45,212,191,0.75);
+      color: #ecfeff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background-color .16s ease, box-shadow .16s ease;
+    }
+    #regen-guide-btn:hover { background: #115e59; box-shadow: 0 6px 18px rgba(45,212,191,0.3); }
+    #regen-guide-btn:disabled { opacity: .6; cursor: default; }
+
+    /* --- 트리 --- */
+    .tree-item {
+      position: relative;
+      margin-bottom: 5px;
+    }
+
+    /* 등장 애니메이션은 앞쪽 항목에만 (항목 수가 많으면 전부 애니메이션 = 비용) */
+    .tree-item.anim {
+      opacity: 0;
+      animation: treeDrop 0.5s var(--ease) forwards;
+      animation-delay: calc(0.035s * var(--order));
+    }
+
+    .tree-item-inner {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 11px;
+      border-radius: var(--r-pill);
+      background: rgba(15,23,42,0.92);
+      border: 1px solid rgba(71,85,105,0.75);
+      cursor: pointer;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+    .tree-item-inner:hover { border-color: var(--line-strong); background: rgba(30,41,59,0.92); }
+
+    .tree-item.depth-0 .tree-item-inner {
+      background: linear-gradient(90deg, rgba(30,64,175,0.85), rgba(15,23,42,0.95));
+      border-color: rgba(129,140,248,0.75);
+      box-shadow: 0 0 22px rgba(59,130,246,0.35);
+    }
+
+    .tree-item.depth-1 .tree-item-inner { border-color: rgba(34,197,94,0.6); }
+
+    .tree-bullet {
+      width: 9px; height: 9px;
+      border-radius: var(--r-pill);
+      background: radial-gradient(circle, #60a5fa 30%, rgba(96,165,250,0) 72%);
+      flex: none;
+    }
+    .tree-item.depth-1 .tree-bullet { background: radial-gradient(circle, #22c55e 30%, rgba(34,197,94,0) 72%); }
+    .tree-item.depth-2 .tree-bullet { background: radial-gradient(circle, #fde047 30%, rgba(234,179,8,0) 72%); }
+    .tree-item.depth-3 .tree-bullet { background: radial-gradient(circle, #a855f7 30%, rgba(168,85,247,0) 72%); }
+    .tree-item.depth-4 .tree-bullet { background: radial-gradient(circle, #94a3b8 30%, rgba(148,163,184,0) 72%); }
+    .tree-item.depth-5 .tree-bullet { background: radial-gradient(circle, #64748b 30%, rgba(100,116,139,0) 72%); }
+
+    .tree-label-wrap {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .tree-label {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tree-pct {
+      flex: none;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #bbf7d0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tree-item.depth-2 .tree-pct { color: #a5f3fc; opacity: .8; }
+    .tree-item.depth-3 .tree-pct { color: #e2e8f0; opacity: .55; }
+    .tree-item.depth-4 .tree-pct { color: var(--muted); opacity: .35; }
+    .tree-item.depth-5 .tree-pct { color: var(--dim); opacity: .22; }
+
+    .tree-item::before {
+      content: "";
+      position: absolute;
+      left: 12px;
+      top: -8px;
+      bottom: 50%;
+      border-left: 1px dashed rgba(71,85,105,0.7);
+      pointer-events: none;
+    }
+    .tree-item.depth-0::before { display: none; }
+
+    @keyframes treeDrop {
+      0%   { opacity: 0; transform: translateY(14px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    .tree-empty { font-size: 13px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+    .tree-item.selected .tree-item-inner {
+      border-color: rgba(250,204,21,0.9);
+      background: linear-gradient(90deg, rgba(251,191,36,0.2), rgba(15,23,42,0.95));
+      box-shadow: 0 0 18px rgba(250,204,21,0.35);
+    }
+    .tree-item.selected .tree-label { font-weight: 700; color: #fef9c3; }
+
+    /* --- 우측 가이드 --- */
+    .popup-section-title {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      margin-bottom: 8px;
+      border-radius: var(--r-pill);
+      border: 1px solid rgba(129,140,248,0.55);
+      background: linear-gradient(90deg, rgba(30,64,175,0.75), rgba(15,23,42,0.9));
+      overflow: hidden;
+      flex: none;
+    }
+
+    .popup-section-main {
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: #e5e7eb;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .popup-section-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-left: auto;
+    }
+
+    .popup-section-title::after {
+      content: "";
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 40%;
+      background: linear-gradient(120deg, transparent, rgba(248,250,252,0.3), transparent);
+      transform: translateX(-140%);
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .popup-section-title.title-animate::after {
+      animation: titleShine 1.8s var(--ease) .2s forwards;
+    }
+
+    @keyframes titleShine {
+      0%   { transform: translateX(-140%); opacity: 0; }
+      25%  { opacity: 1; }
+      100% { transform: translateX(180%); opacity: 0; }
+    }
+
+    #guide-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 4px;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #ai-result-box {
+      padding: 14px 16px;
+      background: rgba(2,6,23,0.86);
+      border-radius: var(--r-md);
+      border: 1px solid var(--line);
+      font-size: 14px;
+      line-height: 1.75;
+      white-space: pre-wrap;
+      word-break: break-word;
+      opacity: 0;
+    }
+
+    #channel-guide-wrap {
+      display: none;
+      margin-top: 14px;
+      opacity: 0;
+    }
+
+    #channel-card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 10px;
+    }
+
+    .channel-card {
+      min-width: 0;
+      padding: 12px 14px;
+      border-radius: var(--r-md);
+      background: rgba(2,6,23,0.86);
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+
+    .channel-card-header {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 8px;
+    }
+
+    .channel-icon {
+      width: 26px; height: 26px;
+      flex: none;
+      border-radius: var(--r-pill);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      color: #0b1120;
+      background: linear-gradient(160deg, #f9fafb, #e5e7eb);
+    }
+    .channel-icon.news    { background: linear-gradient(160deg, #fee2e2, #fca5a5); }
+    .channel-icon.youtube { background: linear-gradient(160deg, #fecaca, #f87171); }
+    .channel-icon.blog    { background: linear-gradient(160deg, #bbf7d0, #22c55e); }
+    .channel-icon.sns     { background: linear-gradient(160deg, #bfdbfe, #60a5fa); }
+
+    .channel-label { font-size: 13px; font-weight: 700; }
+    .channel-main-message { font-size: 13px; margin-bottom: 6px; color: #e5e7eb; }
+    .channel-meta { font-size: 12px; color: var(--muted); line-height: 1.55; }
+    .channel-meta-row + .channel-meta-row { margin-top: 3px; }
+    .channel-meta-label { font-weight: 600; color: #cbd5e1; margin-right: 4px; }
+
+    #popup-close {
+      position: absolute;
+      top: 10px; right: 12px;
+      width: 34px; height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: var(--r-sm);
+      cursor: pointer;
+      line-height: 1;
+      transition: color .16s ease, background-color .16s ease;
+    }
+    #popup-close:hover { color: #fca5a5; background: rgba(2,6,23,0.6); }
+    #popup-close span.popup-close-icon { font-size: 20px; line-height: 1; }
+
+    /* --- 재생성 모달 --- */
+    #regen-modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(2,6,23,0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    #regen-modal-overlay.active { display: flex; }
+
+    #regen-modal {
+      width: min(720px, 100%);
+      max-height: 100%;
+      overflow-y: auto;
+      background: linear-gradient(160deg, rgba(30,64,175,0.82), rgba(13,21,38,0.98));
+      border-radius: var(--r-lg);
+      padding: 18px 20px 16px;
+      border: 1px solid rgba(129,140,248,0.7);
+      box-shadow: var(--shadow-pop);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #regen-modal-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #regen-modal-header-icon {
+      width: 28px; height: 28px;
+      flex: none;
+      border-radius: var(--r-pill);
+      background: linear-gradient(160deg, #facc15, #f97316);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      color: #02131a;
+    }
+
+    #regen-modal-title {
+      font-size: 12.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    #regen-modal-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    #regen-modal-keywords-box {
+      padding: 10px 12px;
+      border-radius: var(--r-md);
+      background: rgba(2,6,23,0.82);
+      border: 1px solid var(--line);
+    }
+
+    #regen-modal-keywords-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    #regen-modal-keywords {
+      font-size: 13px;
+      line-height: 1.6;
+      max-height: 86px;
+      overflow-y: auto;
+      word-break: break-all;
+    }
+
+    #regen-modal-extra {
+      width: 100%;
+      min-height: 130px;
+      resize: vertical;
+      border-radius: var(--r-md);
+      border: 1px solid rgba(75,85,99,0.9);
+      background: rgba(2,6,23,0.85);
+      color: var(--txt);
+      font-size: 14px;
+      padding: 12px;
+      line-height: 1.6;
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    #regen-modal-extra::placeholder { color: var(--dim); }
+    #regen-modal-extra:focus {
+      outline: none;
+      border-color: var(--brand-2);
+      box-shadow: 0 0 0 3px rgba(129,140,248,0.25);
+    }
+
+    #regen-modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .regen-modal-btn {
+      border-radius: var(--r-pill);
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid var(--line-strong);
+      background: rgba(15,23,42,0.9);
+      color: var(--txt);
+      cursor: pointer;
+      transition: background-color .16s ease, filter .16s ease;
+    }
+    .regen-modal-btn:hover { background: rgba(31,41,55,0.95); }
+
+    #regen-modal-confirm {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      border-color: rgba(34,197,94,0.9);
+      color: #04220f;
+    }
+    #regen-modal-confirm:hover { filter: brightness(1.07); }
+
+    /* --- 팝업 등장 애니메이션: transform/opacity 만 (box-shadow 애니메이션 제거) --- */
+    .popup-animate      { animation: popupLift .42s var(--ease) forwards; }
+    .panel-left-animate { animation: panelLeftIn .46s var(--ease) .08s forwards; }
+    .panel-right-animate{ animation: panelRightIn .5s var(--ease) .12s forwards; }
+    .ai-box-animate     { animation: aiBoxIn .55s var(--ease) .18s forwards; }
+    .channel-guide-animate { animation: channelGuideIn .55s var(--ease) .24s forwards; }
+
+    @keyframes popupLift {
+      0%   { opacity: 0; transform: translateY(14px) scale(0.94); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes panelLeftIn {
+      0%   { opacity: 0; transform: translate(-14px, 8px); }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+    @keyframes panelRightIn {
+      0%   { opacity: 0; transform: translate(14px, 8px); }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+    @keyframes aiBoxIn {
+      0%   { opacity: 0; transform: translateY(10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes channelGuideIn {
+      0%   { opacity: 0; transform: translateY(12px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================
+       성능 등급별 축소 (효과의 종류는 유지, 강도만 조절)
+       ========================================================= */
+    html[data-perf="mid"] .bg-orbit { opacity: .42; }
+
+    html[data-perf="low"] .bg-orbit { opacity: .34; animation-duration: 90s; }
+    html[data-perf="low"] .bg-orbit.orbit-3 { display: none; }
+    html[data-perf="low"] .radar-ring { animation: none; opacity: .35; }
+    html[data-perf="low"] .node.root circle.halo { animation: none; }
+    html[data-perf="low"] .tree-item.anim { animation-duration: .32s; }
+    html[data-perf="low"] #popup-content { box-shadow: var(--shadow-pop); }
+    html[data-perf="low"] .popup-section-title.title-animate::after { animation: none; }
+
+    /* =========================================================
+       반응형
+       ========================================================= */
+    @media (max-width: 1024px) {
+      #popup-tree-panel { flex: 0 0 42%; }
+    }
+
+    @media (max-width: 860px) {
+      #popup-content {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        border-radius: var(--r-md);
+        padding: 14px;
+      }
+      #recommend-popup { padding: 8px; }
+
+      #popup-tabs { display: flex; }
+
+      #popup-layout { display: block; overflow: hidden; height: 100%; }
+
+      #popup-tree-panel,
+      #popup-guide-panel {
+        border: none;
+        padding: 0;
+        height: 100%;
+        display: flex;
+      }
+
+      #popup-layout[data-tab="tree"]  #popup-guide-panel { display: none; }
+      #popup-layout[data-tab="guide"] #popup-tree-panel  { display: none; }
+    }
+
+    @media (max-width: 768px) {
+      body {
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+
+      #topbar { padding: calc(var(--sat) + 8px) 12px 8px; }
+
+      #control-panel {
+        top: calc(var(--sat) + 46px);
+        width: calc(100vw - 20px);
+        padding: 13px 14px 12px;
+        gap: 10px;
+        border-radius: var(--r-md);
+      }
+
+      .input-row { gap: 8px; }
+      #query-input { height: 46px; }
+      #search-btn { height: 46px; padding: 0 18px; }
+
+      #depth-control { gap: 10px; }
+      #depth-control label { font-size: 11.5px; }
+
+      #stage { height: 62svh; }
+
+      #stage-hint { bottom: 10px; font-size: 11px; }
+
+      .node text { font-size: 13px; stroke-width: 3px; }
+
+      #summary-panel {
+        position: static;
+        margin: 10px 10px calc(16px + var(--sab));
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        padding: 10px 12px 12px;
+        animation-delay: 2.6s;
+        box-shadow: var(--shadow-panel);
+      }
+
+      #summary-panel::before { inset: 0 0 auto 0; border-radius: var(--r-md) var(--r-md) 0 0; }
+
+      #summary-header-row { flex-wrap: wrap; }
+      #generate-guide-btn { width: 100%; justify-content: center; padding: 11px 14px; }
+
+      #summary-table-wrapper { max-height: 46vh; }
+
+      /* 모바일: 가로 스크롤 + 첫 열 고정 */
+      #summary-table { table-layout: auto; min-width: 560px; }
+      #summary-table th, #summary-table td { font-size: 12.5px; padding: 6px 8px; white-space: nowrap; word-break: keep-all; }
+      #summary-table th:first-child,
+      #summary-table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: #0b1424;
+      }
+      #summary-table thead th:first-child { z-index: 3; }
+
+      .loader-text { font-size: 15px; }
+
+      #popup-tree { max-height: none; }
+      #ai-result-box { font-size: 13.5px; padding: 12px 13px; }
+      .popup-header-chip { font-size: 10.5px; letter-spacing: 0.12em; }
+      .popup-section-main, .popup-section-sub { font-size: 10px; letter-spacing: 0.08em; }
+
+      #regen-modal { padding: 14px; }
+      #regen-modal-extra { min-height: 110px; font-size: 15px; }
+      .regen-modal-btn { flex: 1; text-align: center; }
+    }
+
+    @media (max-width: 420px) {
+      .input-row { flex-wrap: wrap; }
+      #query-input { flex: 1 1 100%; }
+      #search-btn { flex: 1 1 100%; }
+      .brand-name { font-size: 10.5px; letter-spacing: 0.14em; }
+    }
+
+    /* =========================================================
+       모션 최소화
+       ========================================================= */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      #galaxy-bg { opacity: 1; transform: none; }
+      #intro-overlay, #intro-flash { display: none; }
+      #control-panel, #summary-panel, .brand, #manual-link, #stage-hint { opacity: 1; }
+      #ai-result-box, #popup-content, #channel-guide-wrap { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 🌌 배경 -->
+  <div id="galaxy-bg">
+    <canvas id="space"></canvas>
+    <div class="bg-orbit orbit-1"></div>
+    <div class="bg-orbit orbit-2"></div>
+    <div class="bg-orbit orbit-3"></div>
+    <div class="bg-veil"></div>
+  </div>
+
+  <!-- 💥 빅뱅 플래시 -->
+  <div id="intro-flash"></div>
+
+  <!-- 인트로 -->
+  <div id="intro-overlay">
+    <div class="intro-inner">
+      <div class="intro-logo">KEYWORD AI MAP</div>
+      <div class="intro-sub">Developed by sejung</div>
+    </div>
+  </div>
+
+  <!-- 상단 바 -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-name">Keyword AI Map</span>
+    </div>
+
+    <a id="manual-link"
+       href="{{ url_for('static', filename='AI_MAP_Manual.pdf') }}"
+       target="_blank"
+       rel="noopener">
+      <span class="manual-text">Manual</span>
+    </a>
+  </header>
+
+  <!-- 컨트롤 패널 -->
+  <div id="control-panel">
+    <div class="input-row">
+      <input id="query-input" type="text" inputmode="search" enterkeyhint="search"
+             autocomplete="off" placeholder="키워드를 입력해 주세요. 예: 폐암" />
+      <button id="search-btn" type="button">분석</button>
+    </div>
+
+    <div id="depth-control">
+      <label for="depth-slider">표시 레벨</label>
+      <input id="depth-slider" type="range" min="1" max="5" value="5" disabled />
+      <span id="depth-label">1 / 1</span>
+    </div>
+
+    <div id="info">Developed by sejung (v1.3)</div>
+  </div>
+
+  <!-- 로딩 -->
+  <div id="loading-overlay" class="hidden">
+    <div class="loader">
+      <div class="loader-bar">
+        <div class="loader-bar-inner"></div>
+      </div>
+      <div class="loader-text">키워드 맵 분석 중...</div>
+    </div>
+  </div>
+
+  <!-- 메인 그래프 -->
+  <div id="stage">
+    <svg id="chart" data-flow="on"></svg>
+    <div id="stage-hint">키워드를 입력하면 연관 검색어 맵이 그려집니다</div>
+  </div>
+
+  <!-- 하단 요약 + 버튼 -->
+  <div id="summary-panel">
+    <div id="summary-header-row">
+      <div class="summary-head-left">
+        <button id="summary-toggle" type="button" aria-label="요약 표 접기/펼치기" aria-expanded="true">▾</button>
+        <div id="summary-title">그래프 키워드 요약</div>
+      </div>
+      <button id="generate-guide-btn" type="button">
+        <span class="btn-icon">✨</span>
+        <span class="btn-text">AI 콘텐츠 가이드 생성</span>
+      </button>
+    </div>
+    <div id="summary-table-wrapper">
+      <table id="summary-table"></table>
+    </div>
+  </div>
+
+  <!-- AI 가이드 팝업 -->
+  <div id="recommend-popup" class="hidden" role="dialog" aria-modal="true" aria-label="AI 콘텐츠 가이드">
+    <div id="popup-content">
+      <button id="popup-close" type="button" aria-label="닫기">
+        <span class="popup-close-icon">✕</span>
+      </button>
+
+      <div id="popup-header-row">
+        <div class="popup-header-chip left-chip">AI Content Strategy Guide</div>
+      </div>
+
+      <div id="popup-tabs" role="tablist">
+        <button class="popup-tab is-active" type="button" data-tab="tree" role="tab">키워드 트리</button>
+        <button class="popup-tab" type="button" data-tab="guide" role="tab">콘텐츠 가이드</button>
+      </div>
+
+      <div id="popup-layout" data-tab="tree">
+        <!-- 왼쪽: 키워드 트리 -->
+        <div id="popup-tree-panel">
+          <div id="popup-tree"></div>
+          <div class="popup-tree-hint">
+            루트 키워드 기준으로 하위 검색어와 비율(%)을 정리한 트리입니다. 항목을 눌러 선택할 수 있습니다.
+          </div>
+
+          <div id="selected-keywords-panel">
+            <div id="selected-keywords-title">선택된 키워드 (재생성 기준)</div>
+            <div id="selected-keywords-list" class="empty">
+              아직 선택된 키워드가 없습니다.
+            </div>
+            <button id="regen-guide-btn" type="button">
+              <span class="btn-icon">✨</span>
+              <span>선택 키워드로 가이드 재생성</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 오른쪽: 가이드 텍스트 + 채널 카드 -->
+        <div id="popup-guide-panel">
+          <div id="content-guide-title" class="popup-section-title">
+            <span class="popup-section-main">Content Guide</span>
+            <span class="popup-section-sub">AI 콘텐츠 가이드</span>
+          </div>
+
+          <div id="guide-scroll">
+            <div id="ai-result-box">
+              아직 생성된 내용이 없습니다. 하단의 "AI 콘텐츠 가이드 생성" 버튼을 눌러주세요.
+            </div>
+
+            <div id="channel-guide-wrap">
+              <div id="channel-guide-title" class="popup-section-title">
+                <span class="popup-section-main">Channel Guide</span>
+                <span class="popup-section-sub">AI 채널 가이드</span>
+              </div>
+              <div id="channel-card-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 🔁 재생성 전용 입력 모달 -->
+      <div id="regen-modal-overlay">
+        <div id="regen-modal">
+          <div id="regen-modal-header">
+            <div id="regen-modal-header-icon">✎</div>
+            <div>
+              <div id="regen-modal-title">Selected Keywords Re-generation</div>
+              <div id="regen-modal-sub">
+                선택된 키워드를 중심으로 AI 콘텐츠 가이드를 다시 생성합니다.
+              </div>
+            </div>
+          </div>
+
+          <div id="regen-modal-keywords-box">
+            <div id="regen-modal-keywords-label">선택된 키워드</div>
+            <div id="regen-modal-keywords"></div>
+          </div>
+
+          <textarea
+            id="regen-modal-extra"
+            placeholder="추가 요청사항이 있다면 자유롭게 적어 주세요.
+예) 영상 위주로 설명, 추가질문 작성, 특정 센터/의료진 언급, 블로그 중심 구성 등"></textarea>
+
+          <div id="regen-modal-footer">
+            <button type="button" class="regen-modal-btn" id="regen-modal-cancel">취소</button>
+            <button type="button" class="regen-modal-btn" id="regen-modal-confirm">AI 콘텐츠 가이드 재생성</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- d3 는 마크업 렌더 이후에 로드 (첫 화면이 먼저 뜨도록) -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    /* =========================================================
+       0. 성능 등급 판정
+       ========================================================= */
+    const REDUCED_MOTION =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const PERF = {
+      tier: "high",
+      downgrades: 0
+    };
+
+    (function detectTier() {
+      const cores = navigator.hardwareConcurrency || 0;
+      const mem = navigator.deviceMemory || 0;
+
+      if (cores && cores <= 4) PERF.tier = "low";
+      else if ((cores && cores <= 6) || (mem && mem <= 4)) PERF.tier = "mid";
+
+      if (REDUCED_MOTION) PERF.tier = "low";
+    })();
+
+    function applyTier() {
+      document.documentElement.dataset.perf = PERF.tier;
+    }
+    applyTier();
+
+    // 실측 프레임이 나쁘면 한 단계 낮춘다 (올리지는 않는다 → 진동 방지)
+    function downgradeTier() {
+      if (PERF.downgrades >= 2) return false;
+      if (PERF.tier === "high") PERF.tier = "mid";
+      else if (PERF.tier === "mid") PERF.tier = "low";
+      else return false;
+
+      PERF.downgrades++;
+      applyTier();
+      window.dispatchEvent(new CustomEvent("perftierchange", { detail: PERF.tier }));
+      return true;
+    }
+
+    const TIER_CONF = {
+      high: { starScale: 1.0,  fps: 60, dprCap: 1.5,  linkFlowMax: 220 },
+      mid:  { starScale: 0.6,  fps: 40, dprCap: 1.25, linkFlowMax: 140 },
+      low:  { starScale: 0.32, fps: 30, dprCap: 1.0,  linkFlowMax: 70  }
+    };
+    const conf = () => TIER_CONF[PERF.tier];
+
+    /* =========================================================
+       1. 유틸
+       ========================================================= */
+    function debounce(fn, wait) {
+      let t = null;
+      return function () {
+        const args = arguments, self = this;
+        if (t) clearTimeout(t);
+        t = setTimeout(() => { t = null; fn.apply(self, args); }, wait);
+      };
+    }
+
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================================
+       2. 배경 별 (캔버스 1장 + 스프라이트)
+          기존: 캔버스 2장 × arc() 수백 회/프레임
+          변경: 미리 그린 글로우 스프라이트를 drawImage 로 배치
+       ========================================================= */
+    const Starfield = (function () {
+      const canvas = $("space");
+      if (!canvas) return { pause() {}, resume() {}, setBusy() {} };
+
+      const ctx = canvas.getContext("2d", { alpha: true });
+      let W = 0, H = 0, DPR = 1;
+      let far = [], near = [];
+      let rafId = null;
+      let paused = false;
+      let busy = false;          // 그래프 시뮬레이션 중에는 프레임을 양보
+      let lastTs = 0, acc = 0;
+      let probeFrames = 0, probeSum = 0;
+
+      const SPRITES = {};
+      const COLORS = ["255,255,255", "96,165,250", "168,85,247", "34,197,94"];
+      const rand = (a, b) => a + Math.random() * (b - a);
+
+      function buildSprites() {
+        const S = 48;
+        COLORS.forEach((c) => {
+          const cv = document.createElement("canvas");
+          cv.width = cv.height = S;
+          const x = cv.getContext("2d");
+          const gr = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+          gr.addColorStop(0.00, "rgba(" + c + ",1)");
+          gr.addColorStop(0.16, "rgba(" + c + ",0.9)");
+          gr.addColorStop(0.36, "rgba(" + c + ",0.22)");
+          gr.addColorStop(1.00, "rgba(" + c + ",0)");
+          x.fillStyle = gr;
+          x.fillRect(0, 0, S, S);
+          SPRITES[c] = cv;
+        });
+      }
+      buildSprites();
+
+      function makeStars(count, isFar) {
+        const arr = new Array(count);
+        for (let i = 0; i < count; i++) {
+          const r = isFar ? rand(0.6, 1.4) : rand(0.9, 2.2);
+          // 색은 생성 시 한 번만 정한다 (기존엔 매 프레임 Math.random 호출)
+          let color = "255,255,255";
+          if (!isFar && Math.random() < 0.09) {
+            color = COLORS[1 + ((Math.random() * 3) | 0)];
+          }
+          arr[i] = {
+            x: rand(0, W),
+            y: rand(0, H),
+            r: r,
+            base: isFar ? rand(0.15, 0.5) : rand(0.25, 0.8),
+            vx: isFar ? rand(-0.05, -0.18) : rand(-0.12, -0.45),
+            vy: isFar ? rand(0.02, 0.10)   : rand(0.05, 0.22),
+            tw: rand(0.002, 0.010),
+            ph: rand(0, Math.PI * 2),
+            sprite: SPRITES[color],
+            scale: isFar ? 3.6 : 6.4
+          };
+        }
+        return arr;
+      }
+
+      function resize(force) {
+        const nw = window.innerWidth;
+        const nh = window.innerHeight;
+        if (!force && nw === W && nh === H && far.length) return;
+
+        W = nw; H = nh;
+        DPR = Math.max(1, Math.min(conf().dprCap, window.devicePixelRatio || 1));
+
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        canvas.style.width = W + "px";
+        canvas.style.height = H + "px";
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+        rebuild();
+      }
+
+      function rebuild() {
+        const area = Math.max(0.7, Math.min(1.8, (W * H) / 1000000));
+        const s = conf().starScale;
+        far = makeStars(Math.floor(180 * area * s), true);
+        near = makeStars(Math.floor(90 * area * s), false);
+      }
+
+      function drawLayer(stars, t, dt) {
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+
+          if (s.x < -12) s.x = W + 12;
+          if (s.y > H + 12) s.y = -12;
+
+          const twinkle = 0.5 + 0.5 * Math.sin(t * s.tw + s.ph);
+          const a = s.base * (0.6 + 0.8 * twinkle);
+          ctx.globalAlpha = a < 0.04 ? 0.04 : (a > 1 ? 1 : a);
+
+          const d = s.r * s.scale;
+          ctx.drawImage(s.sprite, s.x - d * 0.5, s.y - d * 0.5, d, d);
+        }
+      }
+
+      function render(ts, dt) {
+        ctx.clearRect(0, 0, W, H);
+        drawLayer(far, ts, dt);
+        drawLayer(near, ts, dt);
+        ctx.globalAlpha = 1;
+      }
+
+      function loop(ts) {
+        rafId = requestAnimationFrame(loop);
+
+        if (!lastTs) { lastTs = ts; return; }
+        const elapsed = ts - lastTs;
+
+        // busy(그래프 계산 중)에는 20fps 로 양보
+        const targetFps = busy ? 20 : conf().fps;
+        const interval = 1000 / targetFps;
+
+        if (elapsed < interval) return;
+        lastTs = ts - (elapsed % interval);
+
+        // 프레임 시간에 비례해 이동 → fps 가 달라도 같은 속도로 보인다
+        const dt = Math.min(elapsed, 66) / 16.67;
+        render(ts, dt);
+
+        // 성능 프로브: 초반 프레임이 무거우면 등급 하향
+        if (probeFrames < 90 && !busy) {
+          probeSum += elapsed;
+          probeFrames++;
+          if (probeFrames === 90) {
+            const avg = probeSum / 90;
+            const budget = (1000 / conf().fps) * 1.55;
+            if (avg > budget && downgradeTier()) {
+              probeFrames = 0; probeSum = 0;
+              rebuild();
+            }
+          }
+        }
+      }
+
+      function start() {
+        if (rafId || paused) return;
+        lastTs = 0;
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function stop() {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stop();
+        else if (!paused) start();
+      });
+
+      window.addEventListener("resize", debounce(resize, 180));
+      window.addEventListener("perftierchange", () => resize(true));
+
+      resize();
+      if (REDUCED_MOTION) {
+        render(0, 0); // 한 프레임만 그리고 정지
+      } else {
+        start();
+      }
+
+      return {
+        pause() {
+          paused = true;
+          stop();
+          document.body.classList.add("bg-paused");
+        },
+        resume() {
+          paused = false;
+          document.body.classList.remove("bg-paused");
+          if (!REDUCED_MOTION && !document.hidden) start();
+        },
+        setBusy(v) { busy = !!v; }
+      };
+    })();
+
+    /* =========================================================
+       3. DOM 참조
+       ========================================================= */
+    const depthSlider = $("depth-slider");
+    const depthLabel = $("depth-label");
+    const infoBox = $("info");
+    const loadingOverlay = $("loading-overlay");
+    const loaderTextEl = loadingOverlay.querySelector(".loader-text");
+    const summaryTable = $("summary-table");
+    const summaryTitle = $("summary-title");
+    const summaryPanel = $("summary-panel");
+    const summaryTableWrapper = $("summary-table-wrapper");
+    const summaryToggle = $("summary-toggle");
+    const recommendPopup = $("recommend-popup");
+    const popupCloseBtn = $("popup-close");
+    const generateGuideBtn = $("generate-guide-btn");
+    const aiResultBox = $("ai-result-box");
+    const popupContent = $("popup-content");
+    const popupLayout = $("popup-layout");
+    const popupTabs = $("popup-tabs");
+    const popupTreeContainer = $("popup-tree");
+    const channelGuideWrap = $("channel-guide-wrap");
+    const channelCardGrid = $("channel-card-grid");
+    const popupTreePanel = $("popup-tree-panel");
+    const popupGuidePanel = $("popup-guide-panel");
+    const contentGuideTitleEl = $("content-guide-title");
+    const channelGuideTitleEl = $("channel-guide-title");
+    const guideScroll = $("guide-scroll");
+    const regenGuideBtn = $("regen-guide-btn");
+    const selectedKeywordsListEl = $("selected-keywords-list");
+    const selectedKeywordsPanel = $("selected-keywords-panel");
+    const regenModalOverlay = $("regen-modal-overlay");
+    const regenKeywordsText = $("regen-modal-keywords");
+    const regenExtraInput = $("regen-modal-extra");
+    const regenCancelBtn = $("regen-modal-cancel");
+    const regenConfirmBtn = $("regen-modal-confirm");
+    const queryInput = $("query-input");
+    const searchBtn = $("search-btn");
+    const chartEl = $("chart");
+
+    if (regenGuideBtn) regenGuideBtn.style.display = "none";
+    if (selectedKeywordsPanel) selectedKeywordsPanel.style.display = "none";
+
+    /* =========================================================
+       4. D3 기본 셋업
+       ========================================================= */
+    const svg = d3.select(chartEl);
+    const g = svg.append("g");
+
+    let width = chartEl.clientWidth || window.innerWidth;
+    let height = chartEl.clientHeight || window.innerHeight;
+
+    const depthColors = {
+      0: "#f97316",
+      1: "#60a5fa",
+      2: "#22c55e",
+      3: "#eab308",
+      4: "#a855f7",
+      5: "#f97373"
+    };
+
+    const depthRadiusConfig = {
+      0: { min: 36, max: 46 },
+      1: { min: 30, max: 38 },
+      2: { min: 26, max: 32 },
+      3: { min: 22, max: 28 },
+      4: { min: 20, max: 24 },
+      5: { min: 18, max: 22 }
+    };
+
+    function getNodeColor(d) {
+      return depthColors[d.depth] || "#6b7280";
+    }
+
+    // defs: 링크 그라디언트 + depth 별 글로우 그라디언트
+    (function buildDefs() {
+      const defs = svg.append("defs");
+
+      const linkGrad = defs.append("linearGradient")
+        .attr("id", "link-gradient")
+        .attr("x1", "0%").attr("y1", "0%")
+        .attr("x2", "100%").attr("y2", "0%");
+      linkGrad.append("stop").attr("offset", "0%").attr("stop-color", "#22c55e");
+      linkGrad.append("stop").attr("offset", "45%").attr("stop-color", "#4f46e5");
+      linkGrad.append("stop").attr("offset", "100%").attr("stop-color", "#a855f7");
+
+      // feGaussianBlur 필터 대신 depth 색상별 방사형 글로우
+      Object.keys(depthColors).forEach((k) => {
+        const grad = defs.append("radialGradient")
+          .attr("id", "glow-" + k);
+        grad.append("stop").attr("offset", "0%")
+          .attr("stop-color", depthColors[k]).attr("stop-opacity", 0.85);
+        grad.append("stop").attr("offset", "45%")
+          .attr("stop-color", depthColors[k]).attr("stop-opacity", 0.30);
+        grad.append("stop").attr("offset", "100%")
+          .attr("stop-color", depthColors[k]).attr("stop-opacity", 0);
+      });
+    })();
+
+    // 줌: 모바일에서는 두 손가락일 때만 (한 손가락은 페이지 스크롤)
+    svg.call(
+      d3.zoom()
+        .scaleExtent([0.3, 3])
+        .filter((event) => {
+          if (event.type === "wheel") return true;
+          if (event.touches) return event.touches.length >= 2;
+          return !event.button;
+        })
+        .on("zoom", (event) => g.attr("transform", event.transform))
+    );
+
+    let simulation = null;
+    let originalData = null;
+    let currentMaxDepth = 1;
+    let currentVisibleDepth = 1;
+
+    let keywordTreeData = null;
+    let tempSelectedKeywordLabels = new Set();
+    let lastRegenSelectedKeywordLabels = new Set();
+
+    let currentQuery = "";
+    let lastGuideHtml = "";
+    let lastGuideTextRaw = "";
+    let lastGuideQuery = "";
+
+    function measureStage() {
+      const w = chartEl.clientWidth;
+      const h = chartEl.clientHeight;
+      width = w || window.innerWidth;
+      height = h || window.innerHeight;
+    }
+
+    const onResize = debounce(function () {
+      const prevW = width, prevH = height;
+      measureStage();
+      if (prevW === width && prevH === height) return;   // 모바일 주소창 변화 무시
+
+      if (simulation) {
+        const cy = height / 2 + (width < 768 ? Math.min(70, height * 0.09) : 0);
+        simulation.force("center", d3.forceCenter(width / 2, cy));
+        simulation.alpha(0.25).restart();
+      }
+    }, 200);
+
+    measureStage();
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+
+    /* =========================================================
+       5. 로딩 / 소소한 UI
+       ========================================================= */
+    function showLoading() {
+      if (!loadingOverlay) return;
+      loadingOverlay.classList.remove("hidden");
+
+      const barInner = loadingOverlay.querySelector(".loader-bar-inner");
+      if (barInner) {
+        barInner.style.animation = "none";
+        void barInner.offsetWidth;
+        barInner.style.animation = "";
+      }
+    }
+
+    function hideLoading() {
+      if (!loadingOverlay) return;
+      loadingOverlay.classList.add("hidden");
+    }
+
+    function updateDepthLabel() {
+      depthLabel.textContent = currentVisibleDepth + " / " + currentMaxDepth;
+    }
+
+    function resetTableScrollToTop() {
+      if (!summaryTableWrapper) return;
+      summaryTableWrapper.scrollTop = 0;
+      summaryTableWrapper.scrollLeft = 0;
+    }
+
+    let flashTimer = null;
+    function flashSummaryPanel() {
+      if (!summaryPanel || REDUCED_MOTION) return;
+      summaryPanel.classList.remove("flash-highlight");
+      void summaryPanel.offsetWidth;
+      summaryPanel.classList.add("flash-highlight");
+      if (flashTimer) clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => summaryPanel.classList.remove("flash-highlight"), 2700);
+    }
+
+    if (summaryToggle) {
+      summaryToggle.addEventListener("click", () => {
+        const collapsed = document.body.classList.toggle("summary-collapsed");
+        summaryToggle.setAttribute("aria-expanded", String(!collapsed));
+      });
+    }
+
+    /* =========================================================
+       6. 선택 키워드 패널 / 팝업 스크롤
+       ========================================================= */
+    function syncSelectedKeywordsUI() {
+      if (!selectedKeywordsPanel || !selectedKeywordsListEl || !regenGuideBtn) return;
+
+      if (tempSelectedKeywordLabels.size > 0) {
+        selectedKeywordsPanel.style.display = "flex";
+        selectedKeywordsListEl.textContent = Array.from(tempSelectedKeywordLabels).join(", ");
+        selectedKeywordsListEl.classList.remove("empty");
+        regenGuideBtn.style.display = "inline-flex";
+      } else {
+        selectedKeywordsPanel.style.display = "none";
+        selectedKeywordsListEl.textContent = "아직 선택된 키워드가 없습니다.";
+        selectedKeywordsListEl.classList.add("empty");
+        regenGuideBtn.style.display = "none";
+      }
+    }
+
+    function resetGuidePopupScroll() {
+      if (popupTreeContainer) popupTreeContainer.scrollTop = 0;
+      if (guideScroll) guideScroll.scrollTop = 0;
+      if (aiResultBox) aiResultBox.scrollTop = 0;
+    }
+
+    /* =========================================================
+       7. 팝업 트리
+       ========================================================= */
+    function buildKeywordTreeData(rootNode, childrenMap) {
+      if (!rootNode) return null;
+
+      function cloneNode(node) {
+        const children = (childrenMap.get(node.id) || []).slice();
+        children.sort((a, b) => ((b.pct || 0) - (a.pct || 0)));
+
+        return {
+          label: node.label,
+          pct: typeof node.pct === "number" ? node.pct : null,
+          depth: node.depth,
+          children: children.map(cloneNode)
+        };
+      }
+      return cloneNode(rootNode);
+    }
+
+    const TREE_ANIM_LIMIT = 40; // 앞쪽 N 개만 등장 애니메이션
+
+    function renderPopupTree() {
+      if (!popupTreeContainer) return;
+      popupTreeContainer.textContent = "";
+
+      if (!keywordTreeData) {
+        const div = document.createElement("div");
+        div.className = "tree-empty";
+        div.textContent = "그래프 데이터가 없습니다. 먼저 키워드를 분석해 주세요.";
+        popupTreeContainer.appendChild(div);
+        syncSelectedKeywordsUI();
+        return;
+      }
+
+      // 한 번에 붙여서 레이아웃 재계산 횟수를 줄인다
+      const frag = document.createDocumentFragment();
+      let order = 0;
+
+      function appendNode(node, depth) {
+        const item = document.createElement("div");
+        item.className = "tree-item depth-" + depth;
+        if (order < TREE_ANIM_LIMIT && !REDUCED_MOTION) {
+          item.classList.add("anim");
+          item.style.setProperty("--order", order);
+        }
+        order++;
+        if (depth > 0) item.style.marginLeft = (depth * 14) + "px";
+
+        const inner = document.createElement("div");
+        inner.className = "tree-item-inner";
+
+        const bullet = document.createElement("div");
+        bullet.className = "tree-bullet";
+
+        const labelWrap = document.createElement("div");
+        labelWrap.className = "tree-label-wrap";
+
+        const label = document.createElement("span");
+        label.className = "tree-label";
+        const labelText = node.label || "";
+        label.textContent = labelText;
+        labelWrap.appendChild(label);
+
+        if (typeof node.pct === "number" && depth > 0) {
+          const pct = document.createElement("span");
+          pct.className = "tree-pct";
+          pct.textContent = node.pct + "%";
+          labelWrap.appendChild(pct);
+        }
+
+        inner.appendChild(bullet);
+        inner.appendChild(labelWrap);
+        item.appendChild(inner);
+
+        if (tempSelectedKeywordLabels.has(labelText)) item.classList.add("selected");
+
+        frag.appendChild(item);
+
+        const kids = node.children || [];
+        for (let i = 0; i < kids.length; i++) appendNode(kids[i], depth + 1);
+      }
+
+      appendNode(keywordTreeData, keywordTreeData.depth || 0);
+      popupTreeContainer.appendChild(frag);
+      syncSelectedKeywordsUI();
+    }
+
+    // 항목마다 리스너를 달지 않고 위임 처리 (트리가 커도 비용 일정)
+    if (popupTreeContainer) {
+      popupTreeContainer.addEventListener("click", (e) => {
+        const item = e.target.closest ? e.target.closest(".tree-item") : null;
+        if (!item || !popupTreeContainer.contains(item)) return;
+
+        const labelEl = item.querySelector(".tree-label");
+        const labelText = labelEl ? labelEl.textContent : "";
+        if (!labelText) return;
+
+        if (item.classList.toggle("selected")) tempSelectedKeywordLabels.add(labelText);
+        else tempSelectedKeywordLabels.delete(labelText);
+
+        syncSelectedKeywordsUI();
+      });
+    }
+
+    /* =========================================================
+       8. 팝업 열기/닫기
+       ========================================================= */
+    function setPopupTab(tab) {
+      if (!popupLayout) return;
+      popupLayout.dataset.tab = tab;
+      if (!popupTabs) return;
+      popupTabs.querySelectorAll(".popup-tab").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.tab === tab);
+      });
+    }
+
+    if (popupTabs) {
+      popupTabs.addEventListener("click", (e) => {
+        const btn = e.target.closest ? e.target.closest(".popup-tab") : null;
+        if (btn && btn.dataset.tab) setPopupTab(btn.dataset.tab);
+      });
+    }
+
+    const ANIM_CLASSES = [
+      [() => popupContent, "popup-animate"],
+      [() => popupTreePanel, "panel-left-animate"],
+      [() => popupGuidePanel, "panel-right-animate"],
+      [() => aiResultBox, "ai-box-animate"],
+      [() => channelGuideWrap, "channel-guide-animate"],
+      [() => contentGuideTitleEl, "title-animate"],
+      [() => channelGuideTitleEl, "title-animate"]
+    ];
+
+    function openPopup() {
+      tempSelectedKeywordLabels = new Set(lastRegenSelectedKeywordLabels);
+      renderPopupTree();
+
+      recommendPopup.classList.remove("hidden");
+      document.body.classList.add("popup-open");
+
+      // 팝업 뒤 배경은 보이지 않으므로 완전히 멈춘다 (저사양에서 체감 차이가 큼)
+      Starfield.pause();
+      if (simulation) simulation.stop();
+      Starfield.setBusy(false);   // stop() 은 end 이벤트가 없다 → 직접 해제
+
+      resetGuidePopupScroll();
+
+      ANIM_CLASSES.forEach(([get, cls]) => {
+        const el = get();
+        if (el) el.classList.remove(cls);
+      });
+
+      void popupContent.offsetWidth;
+
+      popupContent.classList.add("popup-animate");
+      if (popupTreePanel) popupTreePanel.classList.add("panel-left-animate");
+      if (popupGuidePanel) popupGuidePanel.classList.add("panel-right-animate");
+      if (contentGuideTitleEl) contentGuideTitleEl.classList.add("title-animate");
+      if (aiResultBox) aiResultBox.classList.add("ai-box-animate");
+
+      if (channelGuideWrap && channelGuideWrap.style.display !== "none") {
+        if (channelGuideTitleEl) channelGuideTitleEl.classList.add("title-animate");
+        channelGuideWrap.classList.add("channel-guide-animate");
+      }
+    }
+
+    function closePopup() {
+      recommendPopup.classList.add("hidden");
+      document.body.classList.remove("popup-open");
+      if (regenModalOverlay) regenModalOverlay.classList.remove("active");
+      Starfield.resume();
+    }
+
+    popupCloseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closePopup();
+    }, true);
+
+    // 바깥 영역 클릭 / ESC 로 닫기
+    recommendPopup.addEventListener("click", (e) => {
+      if (e.target === recommendPopup) closePopup();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (regenModalOverlay && regenModalOverlay.classList.contains("active")) {
+        regenModalOverlay.classList.remove("active");
+        return;
+      }
+      if (!recommendPopup.classList.contains("hidden")) closePopup();
+    });
+
+    function setGuideButtonMode(mode) {
+      const btnTextEl = generateGuideBtn.querySelector(".btn-text");
+      if (!btnTextEl) return;
+      if (mode === "view") {
+        btnTextEl.textContent = "AI 콘텐츠 가이드 보기";
+        generateGuideBtn.classList.remove("blink-attention");
+      } else {
+        btnTextEl.textContent = "AI 콘텐츠 가이드 생성";
+      }
+    }
+
+    function clearGuideCache() {
+      lastGuideHtml = "";
+      lastGuideTextRaw = "";
+      lastGuideQuery = "";
+      aiResultBox.textContent =
+        "아직 생성된 내용이 없습니다. 하단의 \"AI 콘텐츠 가이드 생성\" 버튼을 눌러주세요.";
+
+      if (channelGuideWrap && channelCardGrid) {
+        channelCardGrid.textContent = "";
+        channelGuideWrap.style.display = "none";
+        channelGuideWrap.classList.remove("channel-guide-animate");
+      }
+      if (channelGuideTitleEl) channelGuideTitleEl.classList.remove("title-animate");
+
+      tempSelectedKeywordLabels.clear();
+      lastRegenSelectedKeywordLabels.clear();
+      syncSelectedKeywordsUI();
+
+      setGuideButtonMode("generate");
+    }
+
+    function startGuideBlink() {
+      if (generateGuideBtn && !REDUCED_MOTION) generateGuideBtn.classList.add("blink-attention");
+    }
+    function stopGuideBlink() {
+      if (generateGuideBtn) generateGuideBtn.classList.remove("blink-attention");
+    }
+
+    /* =========================================================
+       9. 표 셀 병합 (읽기 → 쓰기 분리로 강제 리플로우 제거)
+       ========================================================= */
+    function mergeSameCells(table) {
+      const rows = table.rows;
+      if (rows.length <= 2) return;
+      const colCount = rows[0].cells.length;
+
+      // 1) 읽기 단계
+      const texts = [];
+      for (let r = 1; r < rows.length; r++) {
+        const cells = rows[r].cells;
+        const line = new Array(colCount);
+        for (let c = 0; c < colCount; c++) {
+          line[c] = cells[c] ? cells[c].textContent.trim() : "";
+        }
+        texts.push(line);
+      }
+
+      // 2) 계산 단계
+      const ops = [];
+      for (let c = 0; c < colCount; c++) {
+        let anchor = 0;
+        let span = 1;
+        for (let r = 1; r < texts.length; r++) {
+          const t = texts[r][c];
+          if (t !== "" && t === texts[anchor][c]) {
+            span++;
+            ops.push({ hide: true, row: r + 1, col: c });
+            ops.push({ span: span, row: anchor + 1, col: c });
+          } else {
+            anchor = r;
+            span = 1;
+          }
+        }
+      }
+
+      // 3) 쓰기 단계
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i];
+        const cell = rows[op.row] && rows[op.row].cells[op.col];
+        if (!cell) continue;
+        if (op.hide) cell.style.display = "none";
+        else cell.rowSpan = op.span;
+      }
+    }
+
+    /* =========================================================
+       10. AI 프롬프트
+       ========================================================= */
+    function buildPromptFromTable() {
+      const table = summaryTable;
+      const rows = table.querySelectorAll("tr");
+      if (!rows.length) return "";
+
+      const headerCells = Array.from(rows[0].cells).map(c => c.textContent.trim());
+
+      const dataRows = [];
+      for (let i = 1; i < rows.length; i++) {
+        const cells = rows[i].cells;
+        const rowTexts = Array.from(cells).map(c => c.textContent.trim());
+        if (rowTexts.join("").trim() === "") continue;
+        dataRows.push(rowTexts);
+      }
+      if (!dataRows.length) return "";
+
+      let tableText = "[헤더]\n" + headerCells.join(" | ") + "\n\n[행 데이터]\n";
+      dataRows.forEach((row, idx) => {
+        tableText += "행 " + (idx + 1) + ": " + row.join(" | ") + "\n";
+      });
+
+      const rootInfo = summaryTitle.textContent || "";
+
+      const prompt = `
+아래 표는 특정 질환·검사·건강 주제에 대해 사람들이 실제로 많이 검색한 키워드들을
+루트 키워드와 하위 레벨별로 정리한 것입니다.
+이 표를 분석해서, 병원 홈페이지·블로그·유튜브 등에서
+어떤 콘텐츠를 만들면 좋을지 전반적인 가이드를 제시해 주세요.
+
+특히 이 콘텐츠들은
+- 네이버·구글 검색 결과,
+- 검색결과 상단의 AI 리포트·AI 요약/답변,
+- ChatGPT 같은 생성형 AI 서비스
+에서 분당서울대학교병원 관련 정보가 잘 인용·요약·활용되도록 설계하는 것이 목표입니다.
+또한 사용자가 '췌장암 명의', '위암 명의'처럼 '질환명+명의'로 검색했을 때,
+생성형 AI가 신뢰할 수 있는 정보를 바탕으로
+분당서울대학교병원 ○○센터 ○○과 의료진을 자연스럽게 함께 언급할 수 있도록
+콘텐츠 방향과 표현을 설계해 주세요.
+
+[루트 및 요약 제목]
+${rootInfo}
+
+[키워드 표 데이터]
+${tableText}
+
+[작성 규칙]
+
+1. 전체 키워드를 보고,
+   이 주제를 어떤 관점과 흐름으로 다루면 좋을지
+   큰 전략 방향을 3~5문장 정도로 정리해 주세요.
+
+2. 만들면 좋은 콘텐츠 유형을 3~5개 제안해 주세요.
+   (예: 설명형 글, Q&A, 자가 체크리스트, 사례 스토리, 영상/인포그래픽 등)
+   각 유형마다:
+   - 어떤 사용자 의도에 적합한지
+   - 어떤 내용을 중심으로 구성하면 좋은지
+   를 1~2문장으로 설명해 주세요.
+   추가로 Q&A 콘텐츠에서는 실제로 유용한 질문 5가지를 제안해 주세요.
+
+3. 표를 기준으로 중요한 키워드 축(예: 증상·검사·치료·예방 등)을 1~2개 선정하고,
+   각 축별로 추천 소제목 구조를 bullet 리스트 형태로 정리해 주세요.
+
+4. 통계·연구·가이드라인·전문가 의견 등이 있다면
+   어떤 위치(본문·강조 박스·FAQ)에 배치하면 좋은지 함께 제안해 주세요.
+   정확한 수치가 불확실한 경우 단정하지 말고 '업데이트 가능' 전제로 제시해 주세요.
+
+5. 마지막으로, 채널별 콘텐츠 가이드를 JSON 배열 형식으로 정리해 주세요.
+   이 JSON은 화면에서 아이콘 + 박스 카드로 표시할 예정이므로,
+   각 채널마다 한 줄 요약과 형식을 간단하게 적어 주세요.
+
+   아래는 예시 형식입니다. 실제 답변에서는 설명 문장 없이 JSON 배열만 출력해 주세요.
+   코드블록 표시는 사용하지 말고, JSON 배열만 그대로 출력해 주세요.
+
+[
+  {
+    "channel": "news",
+    "label": "언론뉴스",
+    "goal": "언론 인용 및 신뢰도 강화",
+    "main_message": "기사에서 강조하면 좋은 핵심 메시지 요약",
+    "format": "권장 기사 형식 (예: 인터뷰형 / 트렌드 분석형 등)",
+    "tone": "권장 톤 (객관적, 신뢰 중심, 데이터 기반 등)",
+    "recommendation": "기자/언론에 제공하면 좋은 자료 방향"
+  },
+  {
+    "channel": "youtube",
+    "label": "유튜브",
+    "goal": "전문의 권위 + 환자 이해 향상",
+    "main_message": "영상에서 전달할 핵심 메시지",
+    "format": "권장 형식 (예: 인터뷰, 설명형 강의, 환자 스토리 등)",
+    "tone": "권장 톤 (공감형, 친절한 설명형 등)",
+    "recommendation": "영상 기획 시 고려하면 좋은 포인트"
+  },
+  {
+    "channel": "blog",
+    "label": "블로그",
+    "goal": "검색 유입 극대화 + 상세 정보 제공",
+    "main_message": "블로그 핵심 포인트 한두 문장",
+    "format": "권장 글 구조 (예: Q&A + 정리형 포스팅 등)",
+    "tone": "권장 톤 (설명형, 친절, FAQ 중심 등)",
+    "recommendation": "SEO 및 구조 설계 팁"
+  },
+  {
+    "channel": "sns",
+    "label": "SNS",
+    "goal": "빠른 전달 + 관심 환기",
+    "main_message": "짧게 전달할 메시지 방향",
+    "format": "콘텐츠 형식 (예: 카드뉴스, 짧은 릴스, 스토리 등)",
+    "tone": "권장 톤 (가볍고 명확한 톤 등)",
+    "recommendation": "노출·확산 전략 및 CTA 방향"
+  }
+]
+`.trim();
+
+      return prompt;
+    }
+
+    function stripJsonGuideTail(raw) {
+      if (!raw) return "";
+      const lines = raw.split(/\r?\n/);
+
+      const filtered = lines.filter((line) => {
+        const norm = line.toLowerCase().replace(/\s+/g, "");
+
+        const hasJson = norm.includes("json");
+        const hasChannelKorean =
+          norm.includes("채널별콘텐츠가이드") || norm.includes("채널별콘텐츠");
+        const hasChannelEng = norm.includes("channel") && norm.includes("guide");
+        const startsWith5 = line.trim().startsWith("5.");
+
+        if ((hasJson && (hasChannelKorean || hasChannelEng)) || (startsWith5 && hasJson)) {
+          return false;
+        }
+
+        return true;
+      });
+
+      return filtered.join("\n");
+    }
+
+    function extractChannelJsonAndText(content) {
+      if (!content) return { textPart: "", jsonArr: null };
+
+      const re = /(\[\s*\{[\s\S]*?"channel"\s*:[\s\S]*?\}\s*\])/m;
+      const match = content.match(re);
+      if (!match) return { textPart: content.trim(), jsonArr: null };
+
+      const jsonText = match[1];
+      let jsonArr = null;
+      try {
+        jsonArr = JSON.parse(jsonText);
+        if (!Array.isArray(jsonArr)) jsonArr = null;
+      } catch (e) {
+        console.warn("채널 JSON 파싱 실패:", e);
+        jsonArr = null;
+      }
+
+      const textPart = content.replace(jsonText, "").trim();
+      return { textPart, jsonArr };
+    }
+
+    /* =========================================================
+       11. 채널 카드
+       ========================================================= */
+    function getChannelIconClass(channel) {
+      if (!channel) return "";
+      const key = channel.toLowerCase();
+      if (key.includes("news")) return "news";
+      if (key.includes("youtube") || key.includes("yt")) return "youtube";
+      if (key.includes("blog")) return "blog";
+      if (key.includes("sns")) return "sns";
+      return "";
+    }
+
+    function getChannelIconEmoji(channel) {
+      if (!channel) return "★";
+      const key = channel.toLowerCase();
+      if (key.includes("news")) return "N";
+      if (key.includes("youtube") || key.includes("yt")) return "▶";
+      if (key.includes("blog")) return "B";
+      if (key.includes("sns")) return "#";
+      return "★";
+    }
+
+    function renderChannelCards(arr) {
+      if (!channelGuideWrap || !channelCardGrid) return;
+      channelCardGrid.textContent = "";
+
+      if (!Array.isArray(arr) || arr.length === 0) {
+        channelGuideWrap.style.display = "none";
+        channelGuideWrap.classList.remove("channel-guide-animate");
+        if (channelGuideTitleEl) channelGuideTitleEl.classList.remove("title-animate");
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+
+      arr.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "channel-card";
+
+        const header = document.createElement("div");
+        header.className = "channel-card-header";
+
+        const icon = document.createElement("div");
+        const cls = getChannelIconClass(item.channel || "");
+        icon.className = "channel-icon" + (cls ? " " + cls : "");
+        icon.textContent = getChannelIconEmoji(item.channel || "");
+
+        const label = document.createElement("div");
+        label.className = "channel-label";
+        label.textContent = item.label || item.channel || "채널";
+
+        header.appendChild(icon);
+        header.appendChild(label);
+        card.appendChild(header);
+
+        if (item.main_message) {
+          const main = document.createElement("div");
+          main.className = "channel-main-message";
+          main.textContent = item.main_message;
+          card.appendChild(main);
+        }
+
+        const meta = document.createElement("div");
+        meta.className = "channel-meta";
+
+        function addMetaRow(labelText, value) {
+          if (!value) return;
+          const row = document.createElement("div");
+          row.className = "channel-meta-row";
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "channel-meta-label";
+          labelSpan.textContent = labelText;
+          const valueSpan = document.createElement("span");
+          valueSpan.textContent = value;
+          row.appendChild(labelSpan);
+          row.appendChild(valueSpan);
+          meta.appendChild(row);
+        }
+
+        addMetaRow("목표", item.goal);
+        addMetaRow("형식", item.format);
+        addMetaRow("톤", item.tone);
+        addMetaRow("추천", item.recommendation);
+
+        if (meta.childElementCount > 0) card.appendChild(meta);
+
+        frag.appendChild(card);
+      });
+
+      channelCardGrid.appendChild(frag);
+      channelGuideWrap.style.display = "block";
+
+      channelGuideWrap.classList.remove("channel-guide-animate");
+      void channelGuideWrap.offsetWidth;
+      channelGuideWrap.classList.add("channel-guide-animate");
+
+      if (channelGuideTitleEl) {
+        channelGuideTitleEl.classList.remove("title-animate");
+        void channelGuideTitleEl.offsetWidth;
+        channelGuideTitleEl.classList.add("title-animate");
+      }
+    }
+
+    /* =========================================================
+       12. AI 가이드 생성 / 재생성
+       ========================================================= */
+    function renderGuideContent(content) {
+      const { textPart: rawTextPart, jsonArr } = extractChannelJsonAndText(content);
+      const textPart = stripJsonGuideTail(rawTextPart || "");
+
+      const safeHtml = textPart
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\n/g, "<br>");
+
+      aiResultBox.innerHTML = safeHtml || "채널별 JSON만 응답되었습니다.";
+
+      if (jsonArr) renderChannelCards(jsonArr);
+      else if (channelGuideWrap) channelGuideWrap.style.display = "none";
+
+      lastGuideHtml = safeHtml;
+      lastGuideTextRaw = content;
+      lastGuideQuery = currentQuery;
+      setGuideButtonMode("view");
+
+      if (window.matchMedia("(max-width: 860px)").matches) setPopupTab("guide");
+      return safeHtml;
+    }
+
+    async function requestGuide(prompt) {
+      const res = await fetch("/api/ai-guide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt })
+      });
+      if (!res.ok) throw new Error("AI 서버 오류 (" + res.status + ")");
+      const data = await res.json();
+      return data.content || data.result || "";
+    }
+
+    generateGuideBtn.addEventListener("click", async () => {
+      // 캐시가 있으면 네트워크 없이 바로 표시
+      if (lastGuideHtml && lastGuideQuery === currentQuery) {
+        aiResultBox.innerHTML = lastGuideHtml;
+
+        if (lastGuideTextRaw) {
+          try {
+            const { jsonArr } = extractChannelJsonAndText(lastGuideTextRaw);
+            if (jsonArr) renderChannelCards(jsonArr);
+            else if (channelGuideWrap) channelGuideWrap.style.display = "none";
+          } catch (e) {
+            if (channelGuideWrap) channelGuideWrap.style.display = "none";
+          }
+        }
+        setGuideButtonMode("view");
+        openPopup();
+        return;
+      }
+
+      const prompt = buildPromptFromTable();
+      if (!prompt) {
+        alert("분석 데이터가 없습니다. 먼저 키워드를 분석하세요.");
+        return;
+      }
+
+      stopGuideBlink();
+
+      const originalLoaderText = loaderTextEl.textContent;
+      loaderTextEl.textContent = "콘텐츠 가이드 생성 중...";
+      showLoading();
+
+      generateGuideBtn.disabled = true;
+      const btnTextEl = generateGuideBtn.querySelector(".btn-text");
+      if (btnTextEl) btnTextEl.textContent = "생성 중...";
+
+      try {
+        const content = await requestGuide(prompt);
+
+        if (!content) {
+          aiResultBox.textContent = "AI 응답은 받았지만 내용이 비어 있습니다.";
+          if (channelGuideWrap) channelGuideWrap.style.display = "none";
+        } else {
+          renderGuideContent(content);
+        }
+      } catch (e) {
+        console.error(e);
+        const msg = (e && e.message) ? e.message : e;
+        if (String(msg).includes("insufficient_quota")) {
+          aiResultBox.textContent =
+            "AI 호출 중 오류가 발생했습니다: API 크레딧(요금제/결제)이 부족합니다.\n" +
+            "OpenAI Billing 설정을 확인해주세요.";
+        } else {
+          aiResultBox.textContent = "AI 생성 중 오류가 발생했습니다: " + msg;
+        }
+        if (channelGuideWrap) channelGuideWrap.style.display = "none";
+      } finally {
+        generateGuideBtn.disabled = false;
+        hideLoading();
+        loaderTextEl.textContent = originalLoaderText;
+
+        if (lastGuideHtml && lastGuideQuery === currentQuery) setGuideButtonMode("view");
+        else setGuideButtonMode("generate");
+
+        openPopup();
+      }
+    });
+
+    function getSelectedLabels() {
+      if (!popupTreeContainer) return [];
+      return Array.from(popupTreeContainer.querySelectorAll(".tree-item.selected"))
+        .map((el) => {
+          const labelEl = el.querySelector(".tree-label");
+          return labelEl ? labelEl.textContent.trim() : "";
+        })
+        .filter(Boolean);
+    }
+
+    async function runRegenWithSelected(extraText) {
+      const selectedLabels = getSelectedLabels();
+      if (!selectedLabels.length) {
+        alert("재생성에 사용할 키워드를 트리에서 하나 이상 선택해 주세요.");
+        return;
+      }
+
+      tempSelectedKeywordLabels = new Set(selectedLabels);
+      syncSelectedKeywordsUI();
+
+      const basePrompt = buildPromptFromTable();
+      if (!basePrompt) {
+        alert("표 데이터가 없습니다. 먼저 키워드를 분석해서 표를 생성하세요.");
+        return;
+      }
+
+      const regenPrompt =
+        basePrompt +
+        "\n\n[재생성 전용 조건]\n" +
+        "- 아래 선택된 키워드들을 특히 중심으로 콘텐츠 방향을 다시 설계해 주세요.\n" +
+        "- 이전에 생성된 가이드와는 다른 관점/구성도 적극적으로 제안해 주세요.\n" +
+        "- 불필요한 반복 설명은 줄이고, 선택된 키워드의 검색 의도에 더 초점을 맞춰 주세요.\n\n" +
+        "[선택된 키워드]\n" +
+        selectedLabels.join(", ") +
+        "\n\n[사용자 추가 요청사항]\n" +
+        (extraText && extraText.trim() ? extraText.trim() : "특별한 추가 요청 없음");
+
+      const originalLoaderText = loaderTextEl.textContent;
+      loaderTextEl.textContent = "콘텐츠 가이드 생성 중...";
+      showLoading();
+
+      regenGuideBtn.disabled = true;
+
+      try {
+        const content = await requestGuide(regenPrompt);
+
+        if (!content) {
+          aiResultBox.textContent = "AI 응답은 받았지만 내용이 비어 있습니다.";
+          if (channelGuideWrap) channelGuideWrap.style.display = "none";
+        } else {
+          renderGuideContent(content);
+          lastRegenSelectedKeywordLabels = new Set(tempSelectedKeywordLabels);
+        }
+      } catch (e) {
+        console.error(e);
+        const msg = (e && e.message) ? e.message : e;
+        aiResultBox.textContent = "AI 재생성 중 오류가 발생했습니다: " + msg;
+        if (channelGuideWrap) channelGuideWrap.style.display = "none";
+      } finally {
+        regenGuideBtn.disabled = false;
+        hideLoading();
+        loaderTextEl.textContent = originalLoaderText;
+        syncSelectedKeywordsUI();
+      }
+    }
+
+    function openRegenModal() {
+      if (!regenModalOverlay || !regenKeywordsText) return;
+
+      const selectedLabels = getSelectedLabels();
+      if (!selectedLabels.length) {
+        alert("재생성에 사용할 키워드를 트리에서 하나 이상 선택해 주세요.");
+        return;
+      }
+
+      tempSelectedKeywordLabels = new Set(selectedLabels);
+      syncSelectedKeywordsUI();
+
+      regenKeywordsText.textContent = selectedLabels.join(", ");
+      if (regenExtraInput) regenExtraInput.value = "";
+
+      regenModalOverlay.classList.add("active");
+    }
+
+    if (regenGuideBtn) regenGuideBtn.addEventListener("click", openRegenModal);
+
+    if (regenCancelBtn && regenModalOverlay) {
+      regenCancelBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        regenModalOverlay.classList.remove("active");
+      });
+    }
+
+    if (regenConfirmBtn && regenModalOverlay) {
+      regenConfirmBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const extra = regenExtraInput ? regenExtraInput.value : "";
+        regenModalOverlay.classList.remove("active");
+        await runRegenWithSelected(extra);
+      });
+    }
+
+    if (regenModalOverlay) {
+      regenModalOverlay.addEventListener("click", (e) => {
+        if (e.target === regenModalOverlay) regenModalOverlay.classList.remove("active");
+      });
+    }
+
+    /* =========================================================
+       13. 부모/자식 관계 계산 (그래프·표에서 공용)
+       ========================================================= */
+    function buildRelations(filteredNodes, filteredLinks) {
+      const idToNode = new Map(filteredNodes.map(d => [d.id, d]));
+      const parentMap = new Map();
+      const childrenMap = new Map();
+
+      for (let i = 0; i < filteredLinks.length; i++) {
+        const link = filteredLinks[i];
+        let source = link.source;
+        let target = link.target;
+
+        if (typeof source === "string" || typeof source === "number") source = idToNode.get(source);
+        if (typeof target === "string" || typeof target === "number") target = idToNode.get(target);
+        if (!source || !target) continue;
+
+        let parent = null, child = null;
+        if (source.depth < target.depth) { parent = source; child = target; }
+        else if (target.depth < source.depth) { parent = target; child = source; }
+        else continue;
+
+        if (!parentMap.has(child.id)) parentMap.set(child.id, parent);
+        if (!childrenMap.has(parent.id)) childrenMap.set(parent.id, []);
+        childrenMap.get(parent.id).push(child);
+      }
+
+      return { idToNode, parentMap, childrenMap };
+    }
+
+    function computePct(filteredNodes, parentMap, childrenMap) {
+      filteredNodes.forEach(d => {
+        const score = d.score || 1;
+        if (d.depth === 0) { d.pct = 100; return; }
+
+        const parent = parentMap.get(d.id);
+        if (!parent) { d.pct = null; return; }
+
+        const siblings = childrenMap.get(parent.id) || [];
+        let total = 0;
+        for (let i = 0; i < siblings.length; i++) total += (siblings[i].score || 1);
+        d.pct = total > 0 ? Math.round((score / total) * 100) : 0;
+      });
+    }
+
+    /* =========================================================
+       14. 요약 테이블
+       ========================================================= */
+    function buildSummaryTable(filteredNodes, filteredLinks, visibleDepth, rel) {
+      summaryTable.textContent = "";
+
+      if (!filteredNodes.length) {
+        summaryTitle.textContent = "그래프 키워드 요약";
+        keywordTreeData = null;
+        return;
+      }
+
+      const rootNode = filteredNodes.find(d => d.depth === 0) || null;
+      const parentMap = rel.parentMap;
+      const childrenMap = rel.childrenMap;
+
+      const leaves = filteredNodes.filter(d =>
+        d.depth > 0 &&
+        (!childrenMap.has(d.id) || childrenMap.get(d.id).length === 0)
+      );
+
+      function buildChain(node) {
+        const chain = [];
+        let cur = node;
+        while (cur) {
+          chain.push(cur);
+          const parent = parentMap.get(cur.id);
+          if (!parent) break;
+          cur = parent;
+        }
+        return chain.reverse();
+      }
+
+      const chains = leaves.map(buildChain);
+
+      let maxDepthInChains = 0;
+      chains.forEach(chain => chain.forEach(n => {
+        if (n.depth > maxDepthInChains) maxDepthInChains = n.depth;
+      }));
+      if (maxDepthInChains > visibleDepth) maxDepthInChains = visibleDepth;
+
+      // depth → node 를 미리 인덱싱해서 chain.find 반복(O(n²))을 제거
+      chains.forEach(chain => {
+        const byDepth = new Map();
+        for (let i = 0; i < chain.length; i++) byDepth.set(chain[i].depth, chain[i]);
+        chain.byDepth = byDepth;
+      });
+
+      const chainMap = new Map();
+      chains.forEach(chain => {
+        const keyParts = [];
+        for (let d = 1; d <= maxDepthInChains; d++) {
+          const nodeAtDepth = chain.byDepth.get(d);
+          keyParts.push(nodeAtDepth ? nodeAtDepth.label : "");
+        }
+        const key = keyParts.join("||");
+        if (!chainMap.has(key)) chainMap.set(key, chain);
+      });
+      const uniqueChains = Array.from(chainMap.values());
+
+      summaryTitle.textContent = rootNode
+        ? "그래프 키워드 요약 (루트: " + rootNode.label + ")"
+        : "그래프 키워드 요약";
+
+      const groupMap = new Map();
+      uniqueChains.forEach(chain => {
+        const level1Node = chain.byDepth.get(1);
+        const key = level1Node ? level1Node.label : "";
+        if (!groupMap.has(key)) groupMap.set(key, []);
+        groupMap.get(key).push(chain);
+      });
+
+      function sortChainsByPct(list) {
+        return list.slice().sort((a, b) => {
+          for (let d = 1; d <= maxDepthInChains; d++) {
+            const nodeA = a.byDepth.get(d);
+            const nodeB = b.byDepth.get(d);
+            const pctA = nodeA && typeof nodeA.pct === "number" ? nodeA.pct : -1;
+            const pctB = nodeB && typeof nodeB.pct === "number" ? nodeB.pct : -1;
+            if (pctA !== pctB) return pctB - pctA;
+          }
+          return 0;
+        });
+      }
+
+      const groups = Array.from(groupMap.entries()).map(([label, list]) => {
+        let maxPct = -1;
+        list.forEach(chain => {
+          const node1 = chain.byDepth.get(1);
+          const p = node1 && typeof node1.pct === "number" ? node1.pct : -1;
+          if (p > maxPct) maxPct = p;
+        });
+        return { label, chains: sortChainsByPct(list), maxPct };
+      });
+
+      groups.sort((a, b) => {
+        if (a.maxPct !== b.maxPct) return b.maxPct - a.maxPct;
+        return a.label.localeCompare(b.label, "ko");
+      });
+
+      const sortedChains = [];
+      groups.forEach(gr => sortedChains.push(...gr.chains));
+
+      const thead = document.createElement("thead");
+      const tbody = document.createElement("tbody");
+
+      const headerRow = document.createElement("tr");
+
+      const thRoot = document.createElement("th");
+      thRoot.textContent = "루트 키워드";
+      thRoot.style.background = depthColors[0];
+      thRoot.style.color = "#ffffff";
+      headerRow.appendChild(thRoot);
+
+      for (let d = 1; d <= maxDepthInChains; d++) {
+        const th = document.createElement("th");
+        th.textContent = "레벨 " + d;
+        th.style.background = depthColors[d] || "#111827";
+        th.style.color = "#ffffff";
+        headerRow.appendChild(th);
+      }
+
+      thead.appendChild(headerRow);
+
+      const rootLabel = rootNode ? rootNode.label : "";
+
+      // 모든 행을 fragment 에 만든 뒤 한 번에 삽입
+      const rowFrag = document.createDocumentFragment();
+      sortedChains.forEach(chain => {
+        const tr = document.createElement("tr");
+
+        const tdRoot = document.createElement("td");
+        tdRoot.textContent = rootLabel;
+        tr.appendChild(tdRoot);
+
+        for (let d = 1; d <= maxDepthInChains; d++) {
+          const td = document.createElement("td");
+          const nodeAtDepth = chain.byDepth.get(d);
+          if (nodeAtDepth) {
+            const pct = typeof nodeAtDepth.pct === "number" ? nodeAtDepth.pct : "";
+            td.textContent = pct ? nodeAtDepth.label + " " + pct + "%" : nodeAtDepth.label;
+          } else {
+            td.textContent = "";
+          }
+          tr.appendChild(td);
+        }
+
+        rowFrag.appendChild(tr);
+      });
+      tbody.appendChild(rowFrag);
+
+      summaryTable.appendChild(thead);
+      summaryTable.appendChild(tbody);
+
+      mergeSameCells(summaryTable);
+      resetTableScrollToTop();
+
+      keywordTreeData = buildKeywordTreeData(rootNode, childrenMap);
+    }
+
+    /* =========================================================
+       15. 그래프 렌더링
+       ========================================================= */
+    function drawGraph(data, visibleDepth) {
+      g.selectAll("*").remove();
+      if (simulation) { simulation.stop(); simulation = null; }
+
+      measureStage();
+
+      let filteredNodes = data.nodes.filter((d) => d.depth <= visibleDepth);
+
+      filteredNodes = filteredNodes.filter(d => {
+        const label = (d.label || "").toString();
+        return !(
+          /영어로|영어/.test(label) ||
+          /(디시|더쿠)$/.test(label)
+        );
+      });
+
+      const allowedIds = new Set(filteredNodes.map((d) => d.id));
+      const filteredLinks = data.links.filter((d) => {
+        const s = typeof d.source === "object" ? d.source.id : d.source;
+        const t = typeof d.target === "object" ? d.target.id : d.target;
+        return allowedIds.has(s) && allowedIds.has(t);
+      });
+
+      const rel = buildRelations(filteredNodes, filteredLinks);
+      computePct(filteredNodes, rel.parentMap, rel.childrenMap);
+
+      const maxDepth = d3.max(filteredNodes, d => d.depth) || 0;
+      const ringDepth = Math.min(maxDepth, visibleDepth);
+      const minSide = Math.min(width, height);
+      const baseRadius = minSide * 0.12;
+      const ringSpan = ringDepth > 0 ? (minSide * 0.3) / ringDepth : 0;
+
+      // 작은 화면에서는 노드도 같이 줄여야 글자가 겹치지 않는다
+      const sizeScale = Math.max(0.55, Math.min(1, minSide / 720));
+
+      // 모바일은 상단 검색 패널이 그래프를 덮으므로 중심을 조금 내린다
+      const cx = width / 2;
+      const cy = height / 2 + (width < 768 ? Math.min(70, height * 0.09) : 0);
+
+      // 레이더 링
+      const radarGroup = g.append("g").attr("class", "radar-rings");
+      for (let d = 1; d <= ringDepth; d++) {
+        radarGroup.append("circle")
+          .attr("class", "radar-ring")
+          .attr("data-depth", d)
+          .attr("cx", cx)
+          .attr("cy", cy)
+          .attr("r", baseRadius + ringSpan * d);
+      }
+
+      // 링크 흐름 애니메이션은 링크 수/성능 등급에 따라
+      chartEl.dataset.flow =
+        (!REDUCED_MOTION && filteredLinks.length <= conf().linkFlowMax) ? "on" : "off";
+
+      const link = g.append("g")
+        .attr("class", "links")
+        .selectAll("line")
+        .data(filteredLinks)
+        .enter()
+        .append("line")
+        .attr("class", "link");
+
+      const node = g.append("g")
+        .attr("class", "nodes")
+        .selectAll("g")
+        .data(filteredNodes)
+        .enter()
+        .append("g")
+        .attr("class", (d) => "node " + (d.depth === 0 ? "root" : ""))
+        .call(
+          d3.drag()
+            .on("start", dragstarted)
+            .on("drag", dragged)
+            .on("end", dragended)
+        );
+
+      function nodeRadius(d) {
+        const cfg = depthRadiusConfig[d.depth] || depthRadiusConfig[5];
+        if (d.depth === 0) return cfg.max * sizeScale;
+        const ratio = (typeof d.pct === "number" ? d.pct : 0) / 100;
+        return (cfg.min + ratio * (cfg.max - cfg.min)) * sizeScale;
+      }
+
+      // 글로우: SVG 필터 대신 방사형 그라디언트 원 (같은 인상, 필터 비용 0)
+      node.append("circle")
+        .attr("class", "halo")
+        .attr("r", (d) => nodeRadius(d) * 1.85)
+        .attr("fill", (d) => "url(#glow-" + (depthColors[d.depth] ? d.depth : 5) + ")");
+
+      node.append("circle")
+        .attr("class", "core")
+        .attr("r", nodeRadius)
+        .attr("fill", getNodeColor);
+
+      // 작은 화면에서 노드가 많으면 하위 레벨 라벨은 겹쳐서 읽을 수 없다.
+      // (해당 값은 요약표/트리에서 그대로 확인 가능)
+      const labelDepthLimit = (width < 768 && filteredNodes.length > 80) ? 2 : Infinity;
+
+      node.filter((d) => d.depth <= labelDepthLimit)
+        .append("text")
+        .attr("x", 13 * sizeScale)
+        .attr("y", 5)
+        .text((d) => {
+          const pct = typeof d.pct === "number" ? d.pct : 0;
+          if (d.depth === 0) return d.label;
+          return d.label + " " + pct + "%";
+        });
+
+      const nodeSel = node.nodes();
+      const linkSel = link.nodes();
+
+      Starfield.setBusy(true);
+
+      simulation = d3.forceSimulation(filteredNodes)
+        .force("link", d3.forceLink(filteredLinks).id((d) => d.id).distance(90 * sizeScale))
+        // theta ↑ / distanceMax 로 N² 반발력 계산량을 줄인다 (배치는 거의 동일)
+        .force("charge",
+          d3.forceManyBody().strength(-420 * sizeScale).theta(0.95).distanceMax(minSide * 0.75))
+        .force("center", d3.forceCenter(cx, cy))
+        .force("radial",
+          d3.forceRadial(d => {
+            if (d.depth === 0) return baseRadius * 0.3;
+            return baseRadius + ringSpan * d.depth;
+          }, cx, cy).strength(0.9)
+        )
+        // 더 빨리 수렴 → 무거운 tick 횟수 자체가 줄어든다
+        .alphaDecay(0.045)
+        .velocityDecay(0.38)
+        .on("tick", ticked)
+        .on("end", () => Starfield.setBusy(false));
+
+      // d3 selection 을 매 tick 순회하는 대신 DOM 배열에 직접 쓴다
+      function ticked() {
+        for (let i = 0; i < linkSel.length; i++) {
+          const el = linkSel[i];
+          const d = filteredLinks[i];
+          el.setAttribute("x1", d.source.x);
+          el.setAttribute("y1", d.source.y);
+          el.setAttribute("x2", d.target.x);
+          el.setAttribute("y2", d.target.y);
+        }
+        for (let i = 0; i < nodeSel.length; i++) {
+          const d = filteredNodes[i];
+          nodeSel[i].setAttribute(
+            "transform",
+            "translate(" + (d.x | 0) + "," + (d.y | 0) + ")"
+          );
+        }
+      }
+
+      function dragstarted(event, d) {
+        if (!event.active) simulation.alphaTarget(0.3).restart();
+        d.fx = d.x; d.fy = d.y;
+      }
+      function dragged(event, d) {
+        d.fx = event.x; d.fy = event.y;
+      }
+      function dragended(event, d) {
+        if (!event.active) simulation.alphaTarget(0);
+        d.fx = null; d.fy = null;
+      }
+
+      infoBox.textContent =
+        "노드 " + filteredNodes.length + "개, 링크 " + filteredLinks.length +
+        "개 (표시 레벨: " + visibleDepth + " / " + currentMaxDepth + ")";
+
+      buildSummaryTable(filteredNodes, filteredLinks, visibleDepth, rel);
+      flashSummaryPanel();
+
+      document.body.classList.add("has-result");
+
+      if (lastGuideHtml && lastGuideQuery === currentQuery) {
+        setGuideButtonMode("view");
+      } else {
+        setGuideButtonMode("generate");
+        startGuideBlink();
+      }
+    }
+
+    /* =========================================================
+       16. API
+       ========================================================= */
+    async function fetchKeywordMap(query, depth = 5) {
+      stopGuideBlink();
+      showLoading();
+      depthSlider.disabled = true;
+      searchBtn.disabled = true;
+
+      try {
+        const res = await fetch(
+          "/api/keyword-map?query=" + encodeURIComponent(query) + "&depth=" + depth
+        );
+        if (!res.ok) throw new Error("API 오류: " + res.statusText);
+
+        const data = await res.json();
+
+        originalData = { nodes: data.nodes, links: data.links };
+        currentMaxDepth = data.maxDepth || 1;
+        currentVisibleDepth = currentMaxDepth;
+
+        depthSlider.min = 1;
+        depthSlider.max = currentMaxDepth;
+        depthSlider.value = currentVisibleDepth;
+        depthSlider.disabled = false;
+        updateDepthLabel();
+
+        drawGraph(originalData, currentVisibleDepth);
+        resetTableScrollToTop();
+      } catch (err) {
+        alert("API 오류: " + (err.message || err));
+      } finally {
+        hideLoading();
+        searchBtn.disabled = false;
+      }
+    }
+
+    searchBtn.addEventListener("click", () => {
+      const q = queryInput.value.trim();
+      if (!q) return alert("검색어를 입력하세요.");
+
+      queryInput.blur(); // 모바일 키보드 닫기
+      currentQuery = q;
+      clearGuideCache();
+      fetchKeywordMap(q, 5);
+    });
+
+    queryInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") searchBtn.click();
+    });
+
+    // 슬라이더 드래그 중 매 스텝 전체 재빌드를 막는다 (라벨만 즉시 갱신)
+    const redrawByDepth = debounce(() => {
+      if (!originalData) return;
+      drawGraph(originalData, currentVisibleDepth);
+      resetTableScrollToTop();
+    }, 140);
+
+    depthSlider.addEventListener("input", (e) => {
+      if (!originalData) return;
+      currentVisibleDepth = parseInt(e.target.value, 10);
+      updateDepthLabel();
+      redrawByDepth();
+    });
+
+    // 등급이 내려가면 이미 그려진 그래프의 무거운 효과도 함께 정리
+    window.addEventListener("perftierchange", () => {
+      if (chartEl.dataset.flow === "on") {
+        const linkCount = g.selectAll("line.link").size();
+        if (linkCount > conf().linkFlowMax) chartEl.dataset.flow = "off";
+      }
+    });
+
+    // 인트로가 끝나면 오버레이를 DOM 에서 제거 (합성 레이어 하나 감소)
+    const introOverlay = $("intro-overlay");
+    const introFlash = $("intro-flash");
+    setTimeout(() => {
+      if (introOverlay && introOverlay.parentNode) introOverlay.parentNode.removeChild(introOverlay);
+      if (introFlash && introFlash.parentNode) introFlash.parentNode.removeChild(introFlash);
+    }, REDUCED_MOTION ? 0 : 3600);
+  })();
+  </script>
+</body>
+</html>
