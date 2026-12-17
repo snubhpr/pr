@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>홈페이지 예약 오류 보고</title>
+<meta name="claude:search" content="홈페이지 모바일 온라인 예약이 '예약 진행중' 화면에서 멈춘 건에 대한 짧은 보고 페이지입니다. 문의가 들어온 경위, 증상과 오류 화면, 추가로 확인한 원인과 배경, 조치를 순서대로 정리합니다. 휴대폰에서 읽기 좋은 한 장짜리 업무 보고서입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:light-dark(#eef2f9,#060d22);--card:light-dark(#ffffff,#0f1a38);--band:#0b1f4b;--ink:light-dark(#111a33,#eef1f8);--mute:light-dark(#5b6579,#a7b0c5);--line:light-dark(#dbe2ee,#223058);--acc:#e0115f;--soft:light-dark(#e6ecf8,#16244a)}
+
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+main{max-width:600px;margin:0 auto;padding:0 16px 48px}
+p,li,small,figcaption,footer,.d{text-wrap:pretty}
+h1,h2,.lead p:first-child,em.h{text-wrap:balance}
+.nb,.s q{white-space:nowrap}
+.lead p{text-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--band);color:#fff;padding:32px 16px 84px}
+header div{max-width:600px;margin:0 auto}
+header p{margin:0;font-size:14px;color:#b9c6e8}
+header h1{margin:8px 0 0;font-size:32px;line-height:1.2;font-weight:800;letter-spacing:-.5px}
+.lead{position:relative;margin:-56px 0 0;background:var(--card);border-radius:18px;padding:22px 20px;box-shadow:0 10px 30px rgba(11,31,75,.18)}
+.lead p{margin:0;font-size:19px;line-height:1.55;font-weight:700}
+.lead p+p{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:17px;font-weight:500}
+.lead b{color:var(--acc)}
+</style>
+<header><div>
+<p>2026년 12월 17일 · 홍보팀 김세정</p>
+<h1>홈페이지 예약 오류 보고</h1>
+</div></header>
+
+<main>
+<section class="lead">
+<p>기조실장님께서 문의주신 <bdi class="nb">서울대학교 공과대학 학장님</bdi> 홈페이지 예약 오류 건</p>
+<p>처음엔 인터넷 연결 문제 등으로 보고드렸으나, 추가로 확인해 보니 <b>웹방화벽이 예약 사유의 단어를 차단</b>한 것으로 보입니다.</p>
+</section>
+
+<style>
+section.s{margin-top:34px}
+.s h2{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:20px;font-weight:800}
+.s h2 i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--band);color:#fff;font:700 15px/30px "Noto Sans KR",sans-serif;text-align:center;font-style:normal}
+.s.on h2 i{background:var(--acc)}
+.s>p{margin:0}
+.s b{font-weight:700;color:var(--acc)}
+.s q{quotes:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-weight:500;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.box{padding:4px 0 0}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{position:relative;padding:0 0 14px 22px}
+.steps li:last-child{padding-bottom:0}
+.steps li::before{content:"";position:absolute;left:4px;top:11px;width:8px;height:8px;border-radius:50%;background:var(--band)}
+.steps li::after{content:"";position:absolute;left:7px;top:22px;bottom:-2px;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.tl li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding-left:0}
+.tl li::before{left:61px}
+.tl li::after{left:64px}
+.tl li p{margin:0;padding-left:22px}
+.tl span{font-size:14px;font-weight:700;line-height:1.35;color:var(--acc);text-align:right;padding-top:4px}
+.steps em{font-style:normal;font-weight:700}
+.steps em.h{display:block;margin-bottom:2px}
+.steps .d{display:block}
+.steps small{display:block;color:var(--mute);font-size:15px}
+</style>
+
+
+<section class="s">
+<h2><i>1</i>원인</h2>
+<p>예약 사유 <q>왼손 새끼손가락 산발적 통증</q> 중 <b>‘새끼’를 웹방화벽이 욕설로 판단해 차단</b>한 것으로 보입니다.</p>
+<p class="sub">보안 강화로 게시판 욕설 도배를 막는 차단에 일반 증상 표현까지 걸린 것으로 보입니다.</p>
+</section>
+
+<section class="s on">
+<h2><i>2</i>조치</h2>
+<div class="box"><ol class="steps">
+<li><em class="h">첫째, 웹방화벽 예외 처리 검토 요청</em><span class="d">의료정보팀 방화벽 담당 <bdi class="nb">최길환 선생님께</bdi> 예약 사유 입력 항목의 예외 처리 검토를 요청드렸습니다.</span></li>
+<li><em class="h">둘째, 홈페이지 임시 조치 완료</em><span class="d">검토 완료 전까지 예약 화면에서만 해당 표현의 전송 방식을 변경했습니다.</span><small>예: <bdi class="nb">'새끼' → '새_끼'</bdi>로 바꿔 전송</small></li>
+</ol></div>
+</section>
+
+<style>
+.s .sub{margin-top:8px;font-size:15px;color:var(--mute)}
+footer{margin-top:34px;text-align:center;font-size:15px;color:var(--mute)}
+footer a{display:inline-block;margin-top:10px;color:var(--band);font-weight:700;text-decoration:none;border-bottom:1px solid currentColor}
+</style>
+<footer>웹방화벽 예외 처리 검토 결과가 나오면 다시 보고드리겠습니다.<br><a href="../">자세한 보고 보기</a></footer>
+</main>
+</body>
+</html>
