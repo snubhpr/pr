@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>홈페이지 예약 오류 보고</title>
-<meta name="claude:search" content="홈페이지 모바일 온라인 예약이 '예약 진행중' 화면에서 멈춘 건에 대한 짧은 보고 페이지입니다. 문의가 들어온 경위, 증상과 오류 화면, 추가 확인한 원인, 조치를 순서대로 정리합니다. 휴대폰에서 읽기 좋은 한 장짜리 업무 보고서입니다.">
+<meta name="claude:search" content="홈페이지 모바일 온라인 예약이 '예약 진행중' 화면에서 멈춘 건에 대한 짧은 보고 페이지입니다. 문의가 들어온 경위, 증상과 오류 화면, 추가로 확인한 원인과 배경, 조치를 순서대로 정리합니다. 휴대폰에서 읽기 좋은 한 장짜리 업무 보고서입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef2f9,#060d22);--card:light-dark(#ffffff,#0f1a38);--band:#0b1f4b;--ink:light-dark(#111a33,#eef1f8);--mute:light-dark(#5b6579,#a7b0c5);--line:light-dark(#dbe2ee,#223058);--acc:#e0115f;--acc-bg:light-dark(#fde7ef,#3a0f22)}
+:root{color-scheme:light dark;--bg:light-dark(#eef2f9,#060d22);--card:light-dark(#ffffff,#0f1a38);--band:#0b1f4b;--ink:light-dark(#111a33,#eef1f8);--mute:light-dark(#5b6579,#a7b0c5);--line:light-dark(#dbe2ee,#223058);--acc:#e0115f;--soft:light-dark(#e6ecf8,#16244a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
@@ -25,7 +25,7 @@ header p{margin:0;font-size:14px;color:#b9c6e8}
 header h1{margin:8px 0 0;font-size:32px;line-height:1.2;font-weight:800;letter-spacing:-.5px}
 .lead{position:relative;margin:-56px 0 0;background:var(--card);border-radius:18px;padding:22px 20px;box-shadow:0 10px 30px rgba(11,31,75,.18)}
 .lead p{margin:0;font-size:19px;line-height:1.55;font-weight:700}
-.lead p+p{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:17px;font-weight:500;color:var(--ink)}
+.lead p+p{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:17px;font-weight:500}
 .lead b{color:var(--acc)}
 </style>
 <header><div>
@@ -36,7 +36,7 @@ header h1{margin:8px 0 0;font-size:32px;line-height:1.2;font-weight:800;letter-s
 <main>
 <section class="lead">
 <p>기조실장님께서 문의주신 학장님 홈페이지 예약 오류 건</p>
-<p>처음엔 인터넷 연결 문제 등으로 보고드렸으나, 추가로 확인해 보니 <b>웹방화벽의 단어 차단</b>이 원인으로 보입니다. 해당 단어를 바꿔 전송하도록 홈페이지를 수정했습니다.</p>
+<p>처음엔 인터넷 연결 문제 등으로 보고드렸으나, 추가로 확인해 보니 <b>보안이 강화된 웹방화벽이 예약 사유의 단어를 차단</b>한 것으로 보입니다. 차단 해제를 요청드렸고, 해당 단어를 바꿔 전송하도록 홈페이지를 수정했습니다.</p>
 </section>
 
 <style>
@@ -61,10 +61,10 @@ section.s{margin-top:34px}
 <section class="s">
 <h2><i>1</i>상황</h2>
 <div class="box"><ol class="steps">
-<li>기조실장님 → 원무팀장님께 학장님 홈페이지 예약 오류 문의</li>
-<li>원무팀장님 → 홍보팀 김가영 선생님께 확인 요청</li>
-<li>홈페이지 위탁업체 센텀인터넷에 확인 요청한 결과, 인터넷 연결 문제 등으로 예약이 안 된 것 같다고 원무팀장님께 답변</li>
-<li>원무팀장님 → 기조실장님께 보고<small>여기까지 1차 보고 완료</small></li>
+<li>기조실장님께서 원무팀장님께 학장님 홈페이지 예약 오류 문의</li>
+<li>원무팀장님께서 홍보팀 김가영 선생님께 확인 요청</li>
+<li>홈페이지 위탁업체(센텀인터넷)에 확인한 결과, 인터넷 연결 문제 등으로 예약이 안 된 것 같다고 원무팀장님께 답변</li>
+<li>원무팀장님께서 기조실장님께 보고<small>여기까지 1차 보고 완료</small></li>
 </ol></div>
 </section>
 
@@ -75,27 +75,35 @@ figcaption{margin:8px 2px 0;font-size:14px;color:var(--mute)}
 </style>
 <section class="s">
 <h2><i>2</i>증상</h2>
-<p>모바일 예약 마지막 단계에서 <q>예약 진행중입니다</q> 화면이 계속 돌고 예약이 완료되지 않았습니다.</p>
+<p>모바일 예약 마지막 단계에서 <q>예약 진행중입니다</q> 화면이 계속 돌고, 예약이 완료되지 않았습니다.</p>
 <figure>
 <img src="capture.jpg" alt="모바일 예약 화면 캡처: 왼쪽은 로그인 후 첫 화면, 오른쪽은 예약 사유 입력 뒤 '예약 진행중입니다' 로딩 화면" width="664" height="662">
 <figcaption>오류 화면 · 환자 이름과 환자번호는 가렸습니다</figcaption>
 </figure>
 </section>
 
+<style>
+.bg{margin-top:14px;background:var(--soft);border-radius:14px;padding:14px 18px;font-size:16px}
+.bg strong{display:block;font-size:15px;font-weight:700;color:var(--mute);margin-bottom:2px}
+</style>
 <section class="s">
 <h2><i>3</i>확인</h2>
-<p>이후 추가 확인을 진행했고, 예약 사유에 <q>왼손 새끼손가락 산발적 통증</q>을 입력하셨는데, 웹방화벽이 <b>'새끼'를 욕설로 보고 차단</b>한 것으로 보입니다.</p>
+<p>추가로 확인해 보니, 예약 사유에 <q>왼손 새끼손가락 산발적 통증</q>을 입력하셨는데 웹방화벽이 <b>'새끼'를 욕설로 판단해 차단</b>한 것으로 보입니다.</p>
+<div class="bg"><strong>배경</strong>최근 AI를 활용한 해킹 등 다양한 공격 시도가 늘어 병원 내부적으로 보안을 강화하고 있으며, 방화벽 모니터링도 강화되었습니다. 이 과정에서 진료 증상을 설명하는 일반 표현까지 차단된 것으로 보입니다.</div>
 </section>
 
 <section class="s on">
 <h2><i>4</i>조치</h2>
-<div class="box"><ol class="steps"><li><em>첫째,</em> 의료정보팀 방화벽 담당 최길환 선생님께 해당 단어 <b>차단 해제(예외 처리)</b>를 요청드렸습니다.</li><li><em>둘째,</em> 방화벽에서 차단되지 않도록 <b>'새끼'를 다른 글자로 바꿔 전송</b>하도록 홈페이지를 수정했습니다.<small>예: '새끼' → '새_끼'</small></li></ol></div>
+<div class="box"><ol class="steps">
+<li><em>첫째,</em> 의료정보팀 방화벽 담당 최길환 선생님께 해당 단어의 <b>차단 해제(예외 처리)</b>를 요청드렸습니다.</li>
+<li><em>둘째,</em> 방화벽에서 차단되지 않도록 <b>'새끼'를 다른 글자로 바꿔 전송</b>하도록 홈페이지를 수정했습니다.<small>예: '새끼' → '새_끼'</small></li>
+</ol></div>
 </section>
 
 <style>
 footer{margin-top:34px;text-align:center;font-size:15px;color:var(--mute)}
 </style>
-<footer>해제되면 다시 보고드리겠습니다.</footer>
+<footer>방화벽 차단 해제 결과가 나오면 다시 보고드리겠습니다.</footer>
 </main>
 </body>
 </html>
