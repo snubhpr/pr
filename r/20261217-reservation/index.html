@@ -5,108 +5,111 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>홈페이지 예약 오류 보고</title>
-<meta name="claude:search" content="홈페이지 모바일 온라인 예약 오류에 대한 업무 보고서입니다. 보고 개요 표, 요약, 경위 시간표, 증상과 화면, 확인 결과와 배경, 조치 사항, 향후 계획을 공문서 형식으로 정리했습니다. 휴대폰에서 읽는 한 장짜리 보고서입니다.">
+<meta name="claude:search" content="홈페이지 모바일 온라인 예약 오류에 대한 짧은 업무 보고 페이지입니다. 위쪽 남색 머리띠와 요약 카드 아래로 상황 시간표, 증상과 오류 화면, 확인 결과와 배경, 조치 사항을 차례로 보여 줍니다. 휴대폰에서 읽는 한 장짜리 보고서입니다.">
 <style>
 @font-face{font-family:"Pretendard";src:url("p.woff2") format("woff2-variations"),url("p.woff2") format("woff2");font-weight:100 900;font-display:swap}
-:root{color-scheme:light dark;--paper:light-dark(#ffffff,#10151f);--ink:light-dark(#1b2230,#e6eaf1);--sub:light-dark(#5d6776,#a2acbb);--rule:light-dark(#cfd6e0,#2b3546);--tint:light-dark(#f3f6fa,#171e2b);--navy:light-dark(#173a63,#8fb4e3)}
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f8,#0b1020);--card:light-dark(#ffffff,#141b2e);--navy:#102a54;--navy2:#1b3f78;--ink:light-dark(#18202f,#e7ebf3);--sub:light-dark(#667085,#a3adbf);--line:light-dark(#e3e8f0,#242e45);--blue:light-dark(#2f6fde,#7aa7f0);--hl:light-dark(#dbe7fd,#23365e);--amber:#f2a93b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{background:var(--paper)}
-body{margin:0;background:var(--paper);color:var(--ink);font:16.5px/1.75 "Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-x:clip;font-feature-settings:"tnum"}
-main{max-width:620px;margin:0 auto;padding:0 20px 56px}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 "Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-x:clip;letter-spacing:-.1px}
+main{max-width:600px;margin:0 auto;padding:0 18px 56px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-.top{height:6px;background:var(--navy)}
-.doc{padding-top:26px}
-.dept{margin:0;font-size:14px;font-weight:600;color:var(--navy)}
-h1{margin:6px 0 18px;font-size:29px;line-height:1.25;font-weight:800;letter-spacing:-.6px}
-.meta{width:100%;border-collapse:collapse;border-top:2px solid var(--ink);border-bottom:1px solid var(--ink);font-size:15px}
-.meta th,.meta td{padding:9px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-.meta tr:last-child th,.meta tr:last-child td{border-bottom:0}
-.meta th{width:72px;font-weight:600;color:var(--sub)}
-.meta td{font-weight:500}
-.st{display:inline-block;border:1px solid var(--navy);color:var(--navy);font-weight:700;font-size:13px;line-height:1;padding:5px 7px;margin-right:6px;vertical-align:1px}
+header{background:linear-gradient(160deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;padding:30px 18px 92px}
+header .in{max-width:600px;margin:0 auto}
+.kind{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13.5px;font-weight:600;color:#cfdcf5}
+.kind::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber)}
+header h1{margin:10px 0 14px;font-size:30px;line-height:1.22;font-weight:800;letter-spacing:-.8px}
+.who{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:14px;color:#b8c8e8}
+.who b{font-weight:600;color:#fff;margin-left:6px}
+.lead{position:relative;margin:-64px 0 0;background:var(--card);border-radius:16px;padding:22px 22px 20px;box-shadow:0 1px 2px rgba(16,42,84,.08),0 12px 32px -8px rgba(16,42,84,.22)}
+.lead h2{margin:0;font-size:18.5px;line-height:1.5;font-weight:700}
+.lead p{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:16.5px;color:var(--ink)}
+.lead .pill{display:inline-block;margin-top:14px;font-size:13px;font-weight:700;color:#7a4a05;background:#fdeccc;border-radius:999px;padding:4px 11px}
 </style>
-<div class="top"></div>
-<main>
-<div class="doc">
-<p class="dept">홍보팀 업무 보고</p>
+<header><div class="in">
+<p class="kind">홍보팀 업무 보고</p>
 <h1>홈페이지 예약 오류 보고</h1>
-<table class="meta">
-<tr><th>보고일</th><td>2026. 12. 17.(목)</td></tr>
-<tr><th>보고자</th><td>홍보팀 김세정</td></tr>
-<tr><th>관련</th><td>기조실장님 문의, 학장님 홈페이지 예약 오류</td></tr>
-<tr><th>상태</th><td><span class="st">조치 중</span>방화벽 차단 해제 요청, 홈페이지 수정 완료</td></tr>
-</table>
-</div>
+<p class="who"><span>보고일<b>2026. 12. 17.(목)</b></span><span>보고자<b>홍보팀 김세정</b></span></p>
+</div></header>
+
+<main>
+<section class="lead">
+<h2>기조실장님께서 문의주신 학장님 홈페이지 예약 오류 건</h2>
+<p>처음엔 인터넷 연결 문제 등으로 보고드렸으나, 추가로 확인해 보니 보안이 강화된 웹방화벽이 예약 사유의 단어를 차단한 것으로 보입니다. 차단 해제를 요청드렸고, 해당 단어를 바꿔 전송하도록 홈페이지를 수정했습니다.</p>
+<span class="pill">조치 중 · 방화벽 차단 해제 대기</span>
+</section>
 
 <style>
-.sum{margin:24px 0 0;padding:16px 18px;background:var(--tint);border-left:4px solid var(--navy);font-size:16.5px}
-.sum strong{display:block;margin-bottom:4px;font-size:15px;color:var(--navy)}
-h2{margin:40px 0 12px;font-size:19px;font-weight:800;letter-spacing:-.3px;padding-bottom:8px;border-bottom:1px solid var(--ink)}
-h2 span{color:var(--navy);margin-right:6px}
-p{margin:0 0 8px}
+.sec{margin-top:36px}
+.sec>h3{display:flex;align-items:baseline;gap:10px;margin:0 0 12px;font-size:19px;font-weight:800;letter-spacing:-.4px}
+.sec>h3 small{font-size:14px;font-weight:700;color:var(--blue)}
+.sec>p{margin:0}
+.panel{background:var(--card);border-radius:14px;padding:6px 18px;border:1px solid var(--line)}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:54px 14px minmax(0,1fr);gap:0 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tl li:last-child{border-bottom:0}
+.tl time{font-size:13.5px;font-weight:700;color:var(--blue);line-height:1.4;padding-top:3px;text-align:right}
+.tl i{position:relative;font-style:normal}
+.tl i::before{content:"";position:absolute;left:3px;top:9px;width:8px;height:8px;border-radius:50%;background:var(--navy2);box-shadow:0 0 0 3px var(--hl)}
+.tl li.done i::before{background:var(--amber);box-shadow:0 0 0 3px #fdeccc}
+.tl small{display:block;font-size:14px;color:var(--sub)}
+mark{background:linear-gradient(transparent 58%,var(--hl) 58%);color:inherit;font-weight:700;padding:0 1px}
 </style>
-<div class="sum"><strong>요약</strong>처음에는 인터넷 연결 문제 등으로 보고드렸으나, 추가로 확인해 보니 보안이 강화된 웹방화벽이 예약 사유의 단어를 차단한 것으로 보입니다. 방화벽 차단 해제를 요청드렸고, 해당 단어가 차단되지 않도록 홈페이지를 수정했습니다.</div>
+<section class="sec">
+<h3><small>01</small>상황</h3>
+<div class="panel"><ol class="tl">
+<li><time>12.17<br>오전</time><i></i><span>기조실장님께서 원무팀장님께 학장님 홈페이지 예약 오류 문의</span></li>
+<li><time>오전</time><i></i><span>원무팀장님께서 홍보팀 김가영 선생님께 확인 요청</span></li>
+<li><time>오후</time><i></i><span>홈페이지 위탁업체(센텀인터넷)에 확인한 결과, 인터넷 연결 문제 등으로 예약이 안 된 것 같다고 원무팀장님께 답변</span></li>
+<li class="done"><time>오후</time><i></i><span>원무팀장님께서 기조실장님께 보고<small>여기까지 1차 보고 완료</small></span></li>
+</ol></div>
+</section>
 
 <style>
-.tl{width:100%;border-collapse:collapse;font-size:15.5px}
-.tl th,.tl td{padding:10px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-.tl th{width:64px;font-weight:700;color:var(--navy);white-space:nowrap}
-.tl tr.end td,.tl tr.end th{border-bottom:1px solid var(--ink)}
-.tl small{display:block;color:var(--sub);font-size:14px}
+figure{margin:14px 0 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+figure img{display:block;width:100%;height:auto;border-radius:8px}
+figcaption{margin:8px 4px 2px;font-size:13.5px;color:var(--sub)}
 </style>
-<h2><span>1.</span>상황</h2>
-<table class="tl">
-<tr><th>오전</th><td>기조실장님께서 원무팀장님께 학장님 홈페이지 예약 오류 문의</td></tr>
-<tr><th>오전</th><td>원무팀장님께서 홍보팀 김가영 선생님께 확인 요청</td></tr>
-<tr><th>오후</th><td>홈페이지 위탁업체(센텀인터넷)에 확인한 결과, 인터넷 연결 문제 등으로 예약이 안 된 것 같다고 원무팀장님께 답변</td></tr>
-<tr class="end"><th>오후</th><td>원무팀장님께서 기조실장님께 보고<small>1차 보고 완료</small></td></tr>
-</table>
-
-<style>
-figure{margin:14px 0 0}
-figure img{display:block;width:100%;height:auto;border:1px solid var(--rule)}
-figcaption{margin-top:6px;font-size:14px;color:var(--sub)}
-mark{background:none;color:inherit;font-weight:700}
-</style>
-<h2><span>2.</span>증상</h2>
-<p>모바일 예약 마지막 단계에서 <mark>‘예약 진행중입니다’</mark> 화면이 계속 돌고, 예약이 완료되지 않았습니다.</p>
+<section class="sec">
+<h3><small>02</small>증상</h3>
+<p>모바일 예약 마지막 단계에서 <mark>예약 진행중입니다</mark> 화면이 계속 돌고, 예약이 완료되지 않았습니다.</p>
 <figure>
 <img src="capture.jpg" alt="모바일 예약 화면 캡처: 왼쪽은 로그인 후 첫 화면, 오른쪽은 예약 사유 입력 뒤 '예약 진행중입니다' 로딩 화면" width="664" height="662">
-<figcaption>그림 1. 오류 화면 (환자 이름과 환자번호는 가림)</figcaption>
+<figcaption>오류 화면 · 환자 이름과 환자번호는 가렸습니다</figcaption>
 </figure>
+</section>
 
 <style>
-.bg{margin:14px 0 0;padding:12px 16px;border:1px solid var(--rule);font-size:15.5px}
-.bg b{display:block;font-size:14px;color:var(--sub);font-weight:700}
+.note{margin-top:14px;background:var(--card);border-radius:14px;padding:14px 18px 14px 16px;border:1px solid var(--line);border-left:4px solid var(--navy2);font-size:15.5px}
+.note b{display:block;font-size:14px;color:var(--blue);font-weight:700;margin-bottom:2px}
 </style>
-<h2><span>3.</span>확인 결과</h2>
-<p>예약 사유에 <mark>‘왼손 새끼손가락 산발적 통증’</mark>을 입력하셨는데, 웹방화벽이 ‘새끼’를 욕설로 판단해 차단한 것으로 보입니다.</p>
-<div class="bg"><b>배경</b>최근 AI를 활용한 해킹 등 다양한 공격 시도가 늘어 병원 내부적으로 보안을 강화하고 있으며, 방화벽 모니터링도 강화되었습니다. 이 과정에서 진료 증상을 설명하는 일반 표현까지 차단된 것으로 보입니다.</div>
+<section class="sec">
+<h3><small>03</small>확인 결과</h3>
+<p>추가로 확인해 보니, 예약 사유에 <mark>왼손 새끼손가락 산발적 통증</mark>을 입력하셨는데 웹방화벽이 ‘새끼’를 욕설로 판단해 차단한 것으로 보입니다.</p>
+<div class="note"><b>배경</b>최근 AI를 활용한 해킹 등 다양한 공격 시도가 늘어 병원 내부적으로 보안을 강화하고 있으며, 방화벽 모니터링도 강화되었습니다. 이 과정에서 진료 증상을 설명하는 일반 표현까지 차단된 것으로 보입니다.</div>
+</section>
 
 <style>
-ol.act{list-style:none;margin:0;padding:0;counter-reset:k}
-ol.act li{position:relative;padding:0 0 12px 30px}
-ol.act li::before{position:absolute;left:0;top:0;font-weight:800;color:var(--navy)}
-ol.act li:nth-child(1)::before{content:"가."}
-ol.act li:nth-child(2)::before{content:"나."}
-ol.act small{display:block;color:var(--sub);font-size:14px}
-.end-mark{margin-top:36px;padding-top:12px;border-top:2px solid var(--ink);display:flex;justify-content:space-between;font-size:14px;color:var(--sub)}
+.acts{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.acts li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.acts em{display:block;font-style:normal;font-size:14px;font-weight:800;color:var(--blue);margin-bottom:2px}
+.acts small{display:block;margin-top:4px;font-size:14px;color:var(--sub)}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-size:14.5px;color:var(--sub);text-align:center}
 </style>
-<h2><span>4.</span>조치 사항</h2>
-<ol class="act">
-<li>의료정보팀 방화벽 담당 최길환 선생님께 해당 단어의 차단 해제(예외 처리)를 요청드렸습니다.</li>
-<li>방화벽에서 차단되지 않도록 ‘새끼’를 다른 글자로 바꿔 전송하도록 홈페이지를 수정했습니다.<small>예: ‘새끼’ → ‘새_끼’</small></li>
+<section class="sec">
+<h3><small>04</small>조치 사항</h3>
+<ol class="acts">
+<li><em>첫째</em>의료정보팀 방화벽 담당 최길환 선생님께 해당 단어의 차단 해제(예외 처리)를 요청드렸습니다.</li>
+<li><em>둘째</em>방화벽에서 차단되지 않도록 ‘새끼’를 다른 글자로 바꿔 전송하도록 홈페이지를 수정했습니다.<small>예: ‘새끼’ → ‘새_끼’</small></li>
 </ol>
+</section>
 
-<h2><span>5.</span>향후 계획</h2>
-<p>방화벽 차단 해제 결과가 나오면 다시 보고드리겠습니다.</p>
-
-<div class="end-mark"><span>홍보팀 김세정</span><span>끝.</span></div>
+<footer>방화벽 차단 해제 결과가 나오면 다시 보고드리겠습니다.</footer>
 </main>
 </body>
 </html>
