@@ -32,7 +32,7 @@ header h1{margin:8px 0 0;font-size:32px;line-height:1.2;font-weight:800;letter-s
 .list li{position:relative;padding:0 0 22px 26px}
 .list li::before{content:"";position:absolute;left:5px;top:10px;width:10px;height:10px;border-radius:50%;background:var(--acc)}
 .list li::after{content:"";position:absolute;left:9px;top:24px;bottom:0;width:2px;background:var(--line)}
-.list li:last-child::after{display:none}
+.list li:last-child::after,.list li.end::after{display:none}
 .list time{display:block;font-size:14px;font-weight:700;color:var(--mute)}
 .card{display:block;margin-top:6px;background:var(--card);border-radius:14px;padding:16px 18px;color:inherit;text-decoration:none;border:1px solid var(--line)}
 .card h2{margin:0;font-size:19px;line-height:1.4;font-weight:800;color:var(--band)}
@@ -41,6 +41,13 @@ header h1{margin:8px 0 0;font-size:32px;line-height:1.2;font-weight:800;letter-s
 .links a{display:inline-block;padding:7px 14px;border-radius:999px;background:var(--soft);color:var(--band);font-size:15px;font-weight:700;text-decoration:none}
 .links a.main{background:var(--band);color:#fff}
 .links a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.search{margin:22px 0 0}
+.search label{display:block;font-size:14px;font-weight:700;color:var(--mute);margin:0 0 6px 2px}
+.search input{width:100%;font:inherit;font-size:17px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.search input:focus{outline:3px solid var(--acc);outline-offset:1px;border-color:transparent}
+.count{margin:8px 2px 0;font-size:14px;color:var(--mute)}
+.none{margin:18px 0 0;padding:18px;background:var(--card);border-radius:14px;text-align:center;color:var(--mute)}
+mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 footer{margin-top:20px;text-align:center;font-size:15px;color:var(--mute)}
 </style>
 <header><div>
@@ -53,8 +60,14 @@ footer{margin-top:20px;text-align:center;font-size:15px;color:var(--mute)}
 <p>홈페이지 관련 보고를 <bdi class="nb">최근 순으로</bdi> 모았습니다.</p>
 </section>
 
+<div class="search" role="search">
+<label for="q">보고 검색</label>
+<input id="q" type="search" placeholder="예: 간호본부, 예약, 웹방화벽" autocomplete="off">
+<p class="count" id="count" aria-live="polite"></p>
+</div>
+
 <ol class="list">
-<li>
+<li data-src="20261218-nursing-link/">
 <time datetime="2026-12-18">2026년 12월 18일</time>
 <div class="card">
 <h2>간호본부 링크 추가 요청 보고</h2>
@@ -62,7 +75,7 @@ footer{margin-top:20px;text-align:center;font-size:15px;color:var(--mute)}
 <div class="links"><a class="main" href="20261218-nursing-link/">보고 보기</a></div>
 </div>
 </li>
-<li>
+<li data-src="20261217-reservation/ 20261217-reservation/short/">
 <time datetime="2026-12-17">2026년 12월 17일</time>
 <div class="card">
 <h2>홈페이지 예약 오류 보고</h2>
@@ -71,6 +84,47 @@ footer{margin-top:20px;text-align:center;font-size:15px;color:var(--mute)}
 </div>
 </li>
 </ol>
+<p class="none" id="none" hidden>검색 결과가 없습니다. 다른 단어로 찾아 보세요.</p>
+<script>
+(function(){
+  var items=[].slice.call(document.querySelectorAll('.list>li'));
+  var q=document.getElementById('q'),count=document.getElementById('count'),none=document.getElementById('none');
+  items.forEach(function(li){
+    li._own=li.textContent; li._body='';
+    li._h=li.querySelector('h2'); li._p=li.querySelector('.card>p');
+    li._ht=li._h.textContent; li._pt=li._p.textContent;
+    (li.dataset.src||'').split(' ').filter(Boolean).forEach(function(u){
+      fetch(u).then(function(r){return r.ok?r.text():''}).then(function(t){
+        var d=new DOMParser().parseFromString(t,'text/html');
+        [].forEach.call(d.querySelectorAll('script,style'),function(e){e.remove()});
+        li._body+=' '+(d.body?d.body.textContent:'');
+        if(q.value.trim())run();
+      }).catch(function(){});
+    });
+  });
+  function norm(t){return t.replace(/\s+/g,'').toLowerCase()}
+  function esc(t){return t.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+  function mark(el,txt,w){
+    if(!w){el.textContent=txt;return}
+    var i=txt.toLowerCase().indexOf(w.toLowerCase());
+    if(i<0){el.textContent=txt;return}
+    el.innerHTML=esc(txt.slice(0,i))+'<mark>'+esc(txt.slice(i,i+w.length))+'</mark>'+esc(txt.slice(i+w.length));
+  }
+  function run(){
+    var raw=q.value.trim(),words=raw.split(/\s+/).filter(Boolean),n=0;
+    items.forEach(function(li){
+      var hay=norm(li._own+' '+li._body);
+      var ok=words.every(function(w){return hay.indexOf(norm(w))>-1});
+      li.hidden=!ok; if(ok)n++;
+      mark(li._h,li._ht,words[0]||''); mark(li._p,li._pt,words[0]||'');
+    });
+    var vis=items.filter(function(li){return !li.hidden});items.forEach(function(li){li.classList.toggle('end',li===vis[vis.length-1])});
+    count.textContent=raw?('검색 결과 '+n+'건 (보고 본문까지 찾습니다)'):'';
+    none.hidden=!(raw&&n===0);
+  }
+  q.addEventListener('input',run);
+})();
+</script>
 
 </main>
 </body>
